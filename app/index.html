@@ -379,6 +379,7 @@
     <div class="tools" role="radiogroup" aria-label="Timeline tool">
       <button class="tool on" id="toolSel" title="Select: click a caption to select it, drag to move or trim it"><svg viewBox="0 0 20 20"><path d="M5 2.5v13.2l3.4-3.3 2.4 5.3 2.3-1-2.4-5.2h4.8z"/></svg><span class="tname">Select</span><span class="kc">A</span></button>
       <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/><path d="M7 10h6M7 8.6v2.8M13 8.6v2.8"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
+      <button class="tool" id="toolHand" title="Hand: drag the timeline left or right to look around; nothing gets moved or cut (H)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 10V4.8a1.2 1.2 0 0 1 2.4 0V9.5M8.9 9V3.6a1.2 1.2 0 0 1 2.4 0V9M11.3 9V4.6a1.2 1.2 0 0 1 2.4 0V10M13.7 10V7.2a1.2 1.2 0 0 1 2.4 0v4.6c0 3.4-2.4 6-5.6 6-2.4 0-3.6-1-4.9-2.9L3.3 11.2a1.3 1.3 0 0 1 2-1.6l1.2 1.4"/></svg><span class="tname">Hand</span><span class="kc">H</span></button>
     </div>
     <span class="tdiv"></span>
     <button class="actBtn" id="toolSplit" title="Split (S): cuts the selected caption, or the video, in two where the playhead is"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Split</span><span class="kc">S</span></button>
@@ -804,10 +805,10 @@ const CUR_SELECT = cur(`<svg xmlns="http://www.w3.org/2000/svg" width="20" heigh
 const CUR_BLADE = cur(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32"><path d="M12 13v18" stroke="#111" stroke-width="4" stroke-linecap="round"/><path d="M12 13v18" stroke="#ffcc4d" stroke-width="2" stroke-linecap="round"/><path d="M12 14.5 5.5 3.5Q5 2 6.6 2H18v6.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 14.5 18 8.5" stroke="#9aa0aa" stroke-width="1.2"/><circle cx="14.2" cy="5" r="1.3" fill="#111"/></svg>`, 12, 22, "crosshair");
 let tool = "select";
 function setTool(t) {
-  tool = t; $("#toolSel").classList.toggle("on", t === "select"); $("#toolBlade").classList.toggle("on", t === "blade");
-  tl.style.cursor = t === "blade" ? CUR_BLADE : CUR_SELECT; redraw();
+  tool = t; $("#toolSel").classList.toggle("on", t === "select"); $("#toolBlade").classList.toggle("on", t === "blade"); $("#toolHand").classList.toggle("on", t === "hand");
+  tl.style.cursor = t === "blade" ? CUR_BLADE : t === "hand" ? "grab" : CUR_SELECT; redraw();
 }
-$("#toolSel").onclick = () => setTool("select"); $("#toolBlade").onclick = () => setTool("blade");
+$("#toolSel").onclick = () => setTool("select"); $("#toolBlade").onclick = () => setTool("blade"); $("#toolHand").onclick = () => setTool("hand");
 $("#toolSplit").onclick = splitAtPlayhead;
 // Split (S): a selected caption is cut in two at the playhead; otherwise the video track is
 function splitAtPlayhead() {
@@ -1246,6 +1247,7 @@ const tlPos = (e) => { const r = tl.getBoundingClientRect(); return { x: e.clien
 const seekTo = (t) => { video.currentTime = Math.min(fr(dur() - 1 / FPS), Math.max(0, fr(t))) + 0.0005; }; // on a frame (a hair past it, so that frame shows)
 tl.addEventListener("pointerdown", (e) => {
   const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause(); setSpeed(1);
+  if (tool === "hand") { TL.drag = { kind: "pan", x0: p.x, start0: TL.start, moved: false }; tl.style.cursor = "grabbing"; return; }
   if (onVideoRow(p.y)) {
     if (tool === "blade") { splitVideo(fr(snapPlayhead(xt(p.x)))); return; }
     const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
@@ -1272,9 +1274,10 @@ tl.addEventListener("pointermove", (e) => {
   const d = TL.drag;
   if (!d) {
     const vid = onVideoRow(p.y), hit = vid ? null : hitBlock(p.x, p.y);
-    tl.style.cursor = tool === "blade" ? CUR_BLADE : hit && hit.part !== "body" ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
+    tl.style.cursor = tool === "hand" ? "grab" : tool === "blade" ? CUR_BLADE : hit && hit.part !== "body" ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
     TL.bladeHit = tool === "blade" && (vid ? "video" : hit ? "caption" : false); return;
   }
+  if (d.kind === "pan") { if (Math.abs(p.x - d.x0) > 3) d.moved = true; TL.start = d.start0 - ((p.x - d.x0) / tlW()) * TL.span; clampView(); return; }
   if (d.kind === "scrub") { seekTo(snapEdges(xt(p.x))); return; }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true; // in timeline time
   if (!d.moved) return;
@@ -1293,8 +1296,9 @@ tl.addEventListener("pointermove", (e) => {
   tl.style.cursor = d.kind === "body" ? "grabbing" : "ew-resize";
   saveSoon();
 });
-tl.addEventListener("pointerup", () => {
+tl.addEventListener("pointerup", (e) => {
   const d = TL.drag; TL.drag = null;
+  if (d?.kind === "pan") { tl.style.cursor = "grab"; if (!d.moved) seekTo(xt(tlPos(e).x)); return; } // a click without a drag still moves the playhead
   if (d?.kind === "group" && d.moved) { renumber(); makeThumbs(); syncSel(); flash(`Moved ${d.items.length} captions · ⌘Z puts them back`); return; }
   if (d?.moved) { const el = d.cap._el; if (el) { el.querySelector(".st").value = fmt(d.cap.start); el.querySelector(".en_t").value = fmt(d.cap.end); } makeThumbs(); flash(`#${d.cap.id}: ${fmt(d.cap.start)} → ${fmt(d.cap.end)} s`); }
 });
@@ -1382,7 +1386,7 @@ document.addEventListener("keydown", (e) => {
     if ($("#keyBox").classList.contains("show")) { closeKey(); return; }
     if (menu) { closeMenu(); return; }
     if ($("#help").classList.contains("show")) { closeHelp(); return; }
-    if (tool === "blade") { setTool("select"); return; }
+    if (tool !== "select") { setTool("select"); return; }
     if (exporting) { cancelExport(); return; }
     if ($("#expPop").classList.contains("show")) { hidePop(); return; }
     if (document.fullscreenElement) return; // the browser leaves full screen itself
@@ -1410,6 +1414,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "Backspace" || e.key === "Delete" || key === "d") && selected) { e.preventDefault(); deleteCaption(selected); return; }
   if (key === "a") { e.preventDefault(); setTool("select"); return; }
   if (key === "b") { e.preventDefault(); setTool("blade"); return; }
+  if (key === "h") { e.preventDefault(); setTool("hand"); return; }
   if (e.key === "?" || e.key === "/") { e.preventDefault(); openHelp("keys"); return; }
 });
 
@@ -1436,12 +1441,13 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Select several", "Hold shift and click captions", [["⇧", "click"]], "edit"],
     ["Split", "The selected caption, or the video, at the playhead", [["S"]], "edit"],
     ["Blade", "Click a caption to cut it in two", [["B"]], "edit"],
+    ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
     ["Delete", "Whatever is selected: captions or a piece of video", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
     ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { "⇧": "", S: "Split", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { "⇧": "", S: "Split", H: "Hand", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
