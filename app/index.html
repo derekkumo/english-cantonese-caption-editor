@@ -104,13 +104,18 @@
   .bcount b { font-weight:600; }
   .bcount .chip { font-size:11px; color:var(--warn); border:1px solid rgba(255,159,67,.45); border-radius:20px; padding:1px 8px; }
   .bactions { display:flex; flex-wrap:wrap; gap:6px; }
-  .bactions #origBtn { display:none; } .bactions #origBtn.has { display:block; }
+  .bactions #origBtn { display:none; } .bactions #origBtn.has { display:flex; }
   button.addBig { width:100%; padding:8px 10px; font-size:14px; font-weight:600; margin-bottom:10px; }
   /* before there are captions, Create captions (in the list) is the main button: Add caption steps back */
   .boardHead.noCaps button.addBig { background:#1d1e22; color:var(--text); border:1px solid #393c43; font-weight:500; }
   .emptyBoard .bigAuto { margin:14px auto 6px; padding:10px 18px; font-size:15px; display:block; }
-  .bactions button { flex:1 1 auto; font-size:11.5px; padding:4px 6px; white-space:nowrap; }
-  .bactions { gap:4px !important; }
+  /* small tiles: icon on top, the name (up to two lines) below, all three the same size */
+  .bactions { display:grid !important; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:6px !important; }
+  .bactions button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11.5px; line-height:1.25; padding:6px 4px; white-space:normal; text-align:center; min-height:48px; }
+  .bactions button i { font-style:normal; font-size:14px; line-height:1; height:15px; display:flex; align-items:center; }
+  /* the Create captions sparkle: drawn in the button's own text colour, so it shows on yellow and on grey alike */
+  svg.spark { width:15px; height:15px; fill:currentColor; flex:none; }
+  .bigAuto svg.spark { width:17px; height:17px; vertical-align:-3px; margin-right:6px; }
   .bactions button:disabled { opacity:.6; cursor:default; }
   .defRow { display:flex; gap:6px; margin-top:10px; }
   .defRow button { flex:1; font-size:12px; padding:5px 6px; white-space:nowrap; }
@@ -301,9 +306,9 @@
     <button id="addBtn" class="primary addBig" title="Adds an empty caption where the video is paused">+ Add caption</button>
     <div class="bcount" id="boardCount"></div>
     <div class="bactions">
-      <button id="autoBtn" title="Listens to the video again and writes new captions, replacing these">✨ Redo captions</button>
-      <button id="resetPos" title="Every caption back in the default position: removes all custom positions">↺ Reset positions</button>
-      <button id="origBtn" title="Throw away the edits and go back to the captions ✨ Create captions wrote (no new charge). ⌘Z brings the edits back.">↩ Original</button>
+      <button id="autoBtn" title="Listens to the video again and writes every caption from scratch, replacing all of these (including ones you added)"><i><svg class="spark" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1.5l1.9 5.6 5.6 1.9-5.6 1.9L9 16.5l-1.9-5.6L1.5 9l5.6-1.9z"/><path d="M16 12.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></i>Redo all captions</button>
+      <button id="origBtn" title="Throw away your edits and go back to the captions ✨ Create captions first wrote (no new charge). ⌘Z brings the edits back."><i>↩</i>Revert to original</button>
+      <button id="resetPos" title="Every caption back in the default position: removes all custom positions"><i>↺</i>Reset positions</button>
     </div>
   </div>
   <div id="cards"></div>
@@ -640,7 +645,7 @@ function renderCards() {
   $(".boardHead").classList.toggle("noCaps", !caps.length);
   $("#boardCount").style.display = $("#resetPos").style.display = caps.length ? "" : "none";
   if (!caps.length) {
-    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto">✨ Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ Add caption</i>.</small></div>`;
+    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto"><svg class="spark" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1.5l1.9 5.6 5.6 1.9-5.6 1.9L9 16.5l-1.9-5.6L1.5 9l5.6-1.9z"/><path d="M16 12.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ Add caption</i>.</small></div>`;
     box.querySelector(".bigAuto").onclick = createCaptions;
   }
   caps.forEach((cap) => {
@@ -1302,7 +1307,7 @@ async function createCaptions() {
   if (exporting) return $("#expPop").classList.add("show");
   if (!(await (await fetch(api("/api/key"))).json()).set) return openKey(createCaptions);
   if (!caps.length) return startExport("captions");
-  ask(`Replace the ${caps.length} caption${caps.length === 1 ? "" : "s"}?`, "Create captions writes new ones from the video, replacing what's there now. ⌘Z brings these back.", "Replace", () => startExport("captions"));
+  ask(`Redo all ${caps.length} caption${caps.length === 1 ? "" : "s"}?`, "It listens to the video again and writes every caption from scratch, replacing all of these, including any you added or fixed. ⌘Z brings these back.", "Redo all", () => startExport("captions"));
 }
 // the captions Create captions wrote are kept (transcript.json), so the edits can always be thrown away
 async function checkOriginal() { $("#origBtn").classList.toggle("has", (await fetch(api("/api/transcript"))).ok); }
