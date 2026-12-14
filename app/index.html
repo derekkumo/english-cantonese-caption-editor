@@ -187,12 +187,18 @@
   header .hbtn svg { width:16px; height:16px; stroke:currentColor; flex:none; }
   #zFit, header button, #saveState { white-space:nowrap; }
   #saveState { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .tools { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } /* three buttons, all as wide as the widest */
+  /* Select and Blade: two tools in one switch, only one is on. Split is an action, so it sits apart and looks like a plain button */
+  .tools { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:2px; background:#0e0f11; border:1px solid #393c43; border-radius:9px; padding:2px; }
   .tools .tool { justify-content:center; }
-  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:#0e0f11; border:1px solid #393c43; border-radius:7px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
+  .tdiv { width:1px; align-self:stretch; background:#393c43; margin:4px 4px; }
+  .actBtn { display:inline-flex; align-items:center; gap:5px; background:#24262b; border:1px solid #4a4d55; border-radius:8px; padding:6px 11px; font-size:14px; color:var(--text); white-space:nowrap; }
+  .actBtn:hover { background:#2e3036; border-color:#62656e; }
+  .actBtn:active { transform:translateY(1px); }
+  #tlbar .actBtn svg path { fill:none; } #tlbar .actBtn svg path + path { stroke-width:2; }
+  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:7px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
-  .tools #toolSel svg path { stroke-width:0; } .tools #toolSplit svg path + path { stroke-width:2; }
+  .tools #toolSel svg path { stroke-width:0; }
   .snapBtn { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
   .snapBtn { color:#8b8e96; }
   .snapBtn.on { color:#ffe39a; background:#3a3220; border-color:#8a7330; }
@@ -229,9 +235,9 @@
   #selLabel b { color:#ffe39a; font-weight:600; }
   #selbar button { white-space:nowrap; }
   #center { container-type:inline-size; }
-  @container (max-width: 900px) { .tools .kc, #selLabel .hintx { display:none; } .tools .tool { padding:6px 9px; } }
+  @container (max-width: 900px) { .tools .kc, .actBtn .kc, #selLabel .hintx { display:none; } .tools .tool { padding:6px 9px; } }
   @container (max-width: 640px) {
-    .tools .tname, .tools .kc, #selLabel .hintx, .snapBtn .tname { display:none; }
+    .tools .tname, .tools .kc, .actBtn .tname, .actBtn .kc, #selLabel .hintx, .snapBtn .tname { display:none; }
     .tools .tool { padding:6px 8px; }
   }
 
@@ -372,9 +378,10 @@
   <div id="tlbar">
     <div class="tools" role="radiogroup" aria-label="Timeline tool">
       <button class="tool on" id="toolSel" title="Select: click a caption to select it, drag to move or trim it"><svg viewBox="0 0 20 20"><path d="M5 2.5v13.2l3.4-3.3 2.4 5.3 2.3-1-2.4-5.2h4.8z"/></svg><span class="tname">Select</span><span class="kc">A</span></button>
-      <button class="tool act" id="toolSplit" title="Split (S): cuts the selected caption, or the video, in two where the playhead is"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Split</span><span class="kc">S</span></button>
       <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/><path d="M7 10h6M7 8.6v2.8M13 8.6v2.8"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
     </div>
+    <span class="tdiv"></span>
+    <button class="actBtn" id="toolSplit" title="Split (S): cuts the selected caption, or the video, in two where the playhead is"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Split</span><span class="kc">S</span></button>
     <div id="selbar" class="none">
       <span id="selLabel">Click a caption or the video to select it</span>
     </div>
