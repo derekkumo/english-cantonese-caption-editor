@@ -11,7 +11,7 @@ Bilingual captions (English on top, Cantonese/Chinese below) for vertical videos
    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/caption-editor/main/install.sh)"
    ```
 
-3. Wait a minute or two. When it says **Done!**, the editor opens in your browser.
+3. Wait a minute or two (it downloads about 150 MB and uses about 450 MB of disk). When it says **Done!**, the editor opens in your browser.
 
 After that, open **Caption Editor** from Applications (or ⌘ Space → `Caption Editor`). No password and no other setup is needed.
 

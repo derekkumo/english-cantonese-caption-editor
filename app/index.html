@@ -6,7 +6,7 @@
 <style>
   :root { color-scheme: dark; --bg:#111214; --panel:#1a1b1e; --panel2:#202126; --line:#2a2c31; --text:#e8e8ea; --dim:#b3b5bc; --accent:#ffcc4d; --warn:#ff9f43; --red:#ff5a5f; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; height:100vh; display:grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) minmax(250px, 320px); grid-template-rows: 48px minmax(0, 1fr); overflow:hidden; }
+  body { min-width:1180px; margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; height:100vh; display:grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) minmax(250px, 320px); grid-template-rows: 48px minmax(0, 1fr); overflow:hidden; }
   button { background:#2a2c31; color:var(--text); border:1px solid #393c43; border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
   button:hover { background:#33363d; }
   button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
