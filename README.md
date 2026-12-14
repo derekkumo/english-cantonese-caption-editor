@@ -8,7 +8,7 @@ Bilingual captions for vertical videos: English on top, spoken Cantonese below, 
 2. Paste this line and press Return:
 
    ```bash
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/caption-editor/main/install.sh)"
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/english-cantonese-caption-editor/main/install.sh)"
    ```
 
 3. Wait a few minutes while it downloads (about 500 MB). When it says **Done!**, the editor opens in your browser.

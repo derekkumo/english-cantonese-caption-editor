@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bilingual Caption Editor (English + Cantonese) installer for Mac. Paste this one line into Terminal:
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/caption-editor/main/install.sh)"
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/english-cantonese-caption-editor/main/install.sh)"
 # Run it again any time to update: your videos, captions and saved look are kept.
 #
 # Everything goes in one folder, ~/Caption Editor, and needs no password and no Homebrew:
@@ -12,7 +12,7 @@
 # Ready-made downloads only (nothing is compiled), each checked against its published fingerprint. About 500 MB in all.
 set -euo pipefail
 
-REPO="derekkumo/caption-editor"
+REPO="derekkumo/english-cantonese-caption-editor"
 HOME_DIR="${CAPTION_EDITOR_HOME:-$HOME/Caption Editor}"   # the CAPTION_EDITOR_* overrides are for testing
 APP_DIR="$HOME_DIR/app"
 RT="$APP_DIR/runtime"
