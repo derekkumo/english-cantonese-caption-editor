@@ -25,6 +25,8 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   English speech gets an English caption; Cantonese speech gets English on top and Cantonese below.
   Lines marked **⚠** are ones it wasn't sure about: read those first.
 - Click a caption on the left to fix its words; drag a block's edges on the timeline to change its timing.
+- Timeline tools: **A** select (click, drag to move or trim), **B** blade (click a caption to cut it in two there;
+  the words are shared out, so check both halves), **D** delete the selected caption. ⌘Z undoes anything.
 - Pick a look under **Presets** on the right; **Save as default** makes new videos start with your look.
 - **Export** (top right):
   - **Video with captions**: an MP4 with the captions on the video.

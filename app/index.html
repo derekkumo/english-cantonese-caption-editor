@@ -152,6 +152,10 @@
   #tc .dur { color:var(--dim); }
   #speed { font-variant-numeric: tabular-nums; color:var(--accent); font-weight:600; min-width:34px; text-align:center; }
   #transport .sp { flex:1; }
+  .tools { display:flex; gap:4px; margin-right:12px; }
+  .tools .tool kbd { font:11px ui-monospace, Menlo, monospace; color:var(--dim); margin-left:3px; }
+  .tools .tool.on { background:#4a3f17; border-color:#ffcc4d; color:#ffe39a; }
+  .tools .tool.on kbd { color:#ffe39a; }
   .zoom { display:flex; align-items:center; gap:4px; color:var(--dim); font-size:12px; }
   #tlWrap { width:100%; max-width:760px; }
   #timeline { width:100%; height:96px; display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; touch-action:none; }
@@ -269,6 +273,7 @@
     <span id="tc">0:00.00 <span class="dur">/ 0:00.00</span></span>
     <span id="speed" title="F = faster · Space = back to 1×">1×</span>
     <span class="sp"></span>
+    <span class="tools"><button class="small tool on" id="toolSel" title="Select tool (A): click to select, drag to move or trim">↖ Select <kbd>A</kbd></button><button class="small tool" id="toolBlade" title="Blade tool (B): click a caption on the timeline to cut it in two there">✂ Blade <kbd>B</kbd></button></span>
     <span class="zoom">Zoom <button class="small" id="zOut" title="−">−</button><button class="small" id="zIn" title="+">+</button><button class="small" id="zFit">Whole video</button></span>
   </div>
   <div id="tlWrap"><canvas id="timeline"></canvas></div>
@@ -630,6 +635,37 @@ function deleteCaption(cap) {
   caps = caps.filter((c) => c !== cap); if (selected === cap) selected = null;
   renumber(); syncSel(); flash(`Deleted caption ${cap.id} · ⌘Z brings it back`);
 }
+// Cut one caption in two at time t. The words are shared out by where the cut falls,
+// at the nearest space (English) or between characters (Cantonese, never inside an English word); fix them after.
+function cutText(text, f, cjk) {
+  text = (text || "").trim(); if (!text) return ["", ""];
+  const spots = [];
+  for (let i = 1; i < text.length; i++) {
+    const a = text[i - 1], b = text[i];
+    const ok = cjk ? !(/[A-Za-z0-9']/.test(a) && /[A-Za-z0-9']/.test(b)) && !/[，。？！、,.?!]/.test(b) : a === " ";
+    if (ok) spots.push(i);
+  }
+  if (!spots.length) return [text, ""];
+  const want = f * text.length, at = spots.reduce((m, i) => (Math.abs(i - want) < Math.abs(m - want) ? i : m));
+  return [text.slice(0, at).trim().replace(/[，,、]$/, ""), text.slice(at).trim()];
+}
+function splitCaption(cap, t) {
+  t = +t.toFixed(2);
+  if (t - cap.start < 0.2 || cap.end - t < 0.2) { flash("Too close to the edge to cut: each part needs at least 0.2 s"); return; }
+  newStep();
+  const f = (t - cap.start) / (cap.end - cap.start);
+  const [en1, en2] = cutText(cap.en, f, false), [zh1, zh2] = cutText(cap.zh, f, true);
+  const second = { ...cap, override: { ...cap.override }, start: t, en: en2, zh: zh2 };
+  delete second._el; Object.assign(cap, { end: t, en: en1, zh: zh1 });
+  caps.push(second); renumber(); select(second, false); makeThumbs();
+  flash(`Cut caption ${cap.id} in two · check the words of both · ⌘Z undoes`);
+}
+let tool = "select";
+function setTool(t) {
+  tool = t; $("#toolSel").classList.toggle("on", t === "select"); $("#toolBlade").classList.toggle("on", t === "blade");
+  tl.style.cursor = t === "blade" ? "crosshair" : ""; redraw();
+}
+$("#toolSel").onclick = () => setTool("select"); $("#toolBlade").onclick = () => setTool("blade");
 function addCaption() {
   const t = +video.currentTime.toFixed(2);
   const next = caps.find((c) => c.start > t);
@@ -923,7 +959,12 @@ function drawTimeline() {
     if (sel) { c.fillStyle = "#ffcc4d"; c.fillRect(x0 + 1, BLOCK_Y + 12, 3, BLOCK_H - 24); c.fillRect(x1 - 4, BLOCK_Y + 12, 3, BLOCK_H - 24); }
   }
   // hover line
-  if (TL.hover != null && !TL.drag) { const x = Math.round(tx(TL.hover)) + 0.5; c.strokeStyle = "rgba(255,255,255,.25)"; c.beginPath(); c.moveTo(x, RULER_Y); c.lineTo(x, h); c.stroke(); }
+  if (TL.hover != null && !TL.drag) {
+    const x = Math.round(tx(TL.hover)) + 0.5;
+    if (tool === "blade" && TL.bladeHit) { // where the blade will cut
+      c.strokeStyle = "#ffcc4d"; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(x, BLOCK_Y - 4); c.lineTo(x, BLOCK_Y + BLOCK_H + 4); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+    } else { c.strokeStyle = "rgba(255,255,255,.25)"; c.beginPath(); c.moveTo(x, RULER_Y); c.lineTo(x, h); c.stroke(); }
+  }
   // playhead
   const px = Math.round(tx(t)) + 0.5;
   if (px >= 0 && px <= w) {
@@ -948,6 +989,7 @@ tl.addEventListener("pointerdown", (e) => {
   const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause(); setSpeed(1);
   if (p.y < OV_H + 2) { const t = (p.x / tlW()) * dur(); TL.start = t - TL.span / 2; clampView(); seekTo(t); TL.drag = { kind: "overview" }; return; }
   const hit = hitBlock(p.x, p.y);
+  if (tool === "blade") { const t = xt(p.x), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
   if (!hit) { seekTo(xt(p.x)); TL.drag = { kind: "scrub" }; return; }
   newStep(); select(hit.cap, false);
   const i = caps.indexOf(hit.cap);
@@ -959,7 +1001,11 @@ tl.addEventListener("pointerdown", (e) => {
 tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
   const d = TL.drag;
-  if (!d) { const hit = p.y < OV_H + 2 ? null : hitBlock(p.x, p.y); tl.style.cursor = !hit ? "pointer" : hit.part === "body" ? "grab" : "ew-resize"; return; }
+  if (!d) {
+    const hit = p.y < OV_H + 2 ? null : hitBlock(p.x, p.y);
+    tl.style.cursor = tool === "blade" ? (hit ? "crosshair" : "pointer") : !hit ? "pointer" : hit.part === "body" ? "grab" : "ew-resize";
+    TL.bladeHit = tool === "blade" && !!hit; return;
+  }
   if (d.kind === "overview") { const t = (p.x / tlW()) * dur(); TL.start = t - TL.span / 2; clampView(); seekTo(t); return; }
   if (d.kind === "scrub") { seekTo(xt(p.x)); return; }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true;
@@ -1036,6 +1082,7 @@ document.addEventListener("keydown", (e) => {
     if ($("#keyBox").classList.contains("show")) { closeKey(); return; }
     if (menu) { closeMenu(); return; }
     if ($("#help").classList.contains("show")) { closeHelp(); return; }
+    if (tool === "blade") { setTool("select"); return; }
     if (exporting) { cancelExport(); return; }
     if ($("#expPop").classList.contains("show")) { hidePop(); return; }
     if (document.fullscreenElement) return; // the browser leaves full screen itself
@@ -1058,7 +1105,9 @@ document.addEventListener("keydown", (e) => {
   if (key === "o") { e.preventDefault(); toggleOwn(selected || current()); return; }
   if (e.key === "=" || e.key === "+") { e.preventDefault(); zoom(1 / 1.6); return; }
   if (e.key === "-") { e.preventDefault(); zoom(1.6); return; }
-  if ((e.key === "Backspace" || e.key === "Delete") && selected) { e.preventDefault(); deleteCaption(selected); return; }
+  if ((e.key === "Backspace" || e.key === "Delete" || key === "d") && selected) { e.preventDefault(); deleteCaption(selected); return; }
+  if (key === "a") { e.preventDefault(); setTool("select"); return; }
+  if (key === "b") { e.preventDefault(); setTool("blade"); return; }
   if (e.key === "?" || e.key === "/") { e.preventDefault(); openHelp("keys"); return; }
 });
 
@@ -1082,6 +1131,9 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Redo", "", [["⇧", "⌘", "Z"]]],
     ["Previous / next caption", "", [["↑"], ["↓"]]],
     ["Back / forward one frame", "", [["←"], ["→"]]],
+    ["Select tool", "Click to select a caption, drag to move or trim it", [["A"]]],
+    ["Blade tool", "Click a caption on the timeline to cut it in two there", [["B"]]],
+    ["Delete the selected caption", "", [["D"], ["⌫"]]],
   ];
   $("#keyList").innerHTML = K.map(([what, sub, combos]) => `<div class="krow"><div class="what">${what}${sub ? `<small>${sub}</small>` : ""}</div>`
     + `<div class="combo">${combos.map((c) => c.map((k) => `<span class="cap">${k}</span>`).join("+")).join("")}</div></div>`).join("");
