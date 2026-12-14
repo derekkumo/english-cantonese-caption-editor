@@ -6,7 +6,7 @@
 <style>
   :root { color-scheme: dark; --bg:#111214; --panel:#1a1b1e; --panel2:#202126; --line:#2a2c31; --text:#e8e8ea; --dim:#b3b5bc; --accent:#ffcc4d; --warn:#ff9f43; --red:#ff5a5f; }
   * { box-sizing: border-box; }
-  body { min-width:1180px; margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; height:100vh; display:grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) minmax(250px, 320px); grid-template-rows: 48px minmax(0, 1fr); overflow:hidden; }
+  body { min-width:1180px; margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; height:100vh; display:grid; grid-template-columns: var(--boardW, 360px) minmax(0, 1fr) minmax(250px, 320px); grid-template-rows: 48px minmax(0, 1fr); overflow:hidden; }
   button { background:#2a2c31; color:var(--text); border:1px solid #393c43; border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
   button:hover { background:#33363d; }
   button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
@@ -99,6 +99,11 @@
 
   /* storyboard */
   #board { border-right:1px solid var(--line); overflow-y:auto; padding:8px; }
+  #boardGrip { position:fixed; top:48px; bottom:0; left:calc(var(--boardW, 360px) - 4px); width:8px; cursor:col-resize; z-index:20; }
+  #boardGrip::after { content:""; position:absolute; top:0; bottom:0; left:3px; width:2px; background:transparent; transition:background .12s; }
+  #boardGrip:hover::after, body.gripping #boardGrip::after { background:var(--accent); }
+  body.gripping { cursor:col-resize; user-select:none; }
+  body.gripping iframe, body.gripping video { pointer-events:none; }
   .boardHead { position:sticky; top:-8px; z-index:2; background:var(--bg); margin:-8px -8px 8px; padding:10px 8px 10px; border-bottom:1px solid var(--line); }
   .bcount { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:13px; white-space:nowrap; }
   .bcount b { font-weight:600; }
@@ -132,9 +137,9 @@
   .card.flagged .num { color:var(--warn); }
   .thumb { width:54px; height:96px; border-radius:4px; background:#000 center/cover; position:relative; }
   .num { position:absolute; left:3px; top:2px; font-size:11px; font-weight:700; text-shadow:0 1px 2px #000; }
-  .times { display:flex; gap:4px; align-items:center; color:var(--dim); font-size:11px; margin-bottom:4px; }
-  .times input { width:52px; background:#0e0f11; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:1px 4px; font:inherit; }
-  .card textarea { width:100%; resize:none; background:#0e0f11; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 5px; font:inherit; font-size:13px; height:26px; margin-bottom:3px; display:block; overflow:hidden; }
+  .times { display:flex; gap:5px; align-items:center; color:var(--dim); font-size:13px; margin-bottom:5px; }
+  .times input { width:62px; background:#0e0f11; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 6px; font:inherit; font-variant-numeric:tabular-nums; }
+  .card textarea { width:100%; resize:none; background:#0e0f11; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:5px 7px; font:inherit; font-size:15px; line-height:1.35; height:32px; margin-bottom:4px; display:block; overflow:hidden; }
   .card textarea.zh { font-family: "PingFang HK", sans-serif; }
   .flag { color:var(--warn); font-size:11px; line-height:1.35; margin-top:4px; padding:5px 7px; background:rgba(255,159,67,.08); border:1px solid rgba(255,159,67,.3); border-radius:6px; }
   .flag .b-ok { display:inline-flex; align-items:center; gap:3px; margin-top:4px; padding:1px 7px; font-size:11px; font-weight:600; color:var(--warn); background:none; border:1px solid rgba(255,159,67,.55); border-radius:20px; }
@@ -361,6 +366,7 @@
   </div>
 </main>
 
+<div id="boardGrip" title="Drag to make the caption list wider or narrower · double-click to reset"></div>
 <aside id="menu">
   <div class="grp"><h2>Presets</h2><div class="presetGrid" id="presets"></div>
     <div class="defRow">
@@ -701,7 +707,7 @@ function toggleOwn(cap) {
   else { cap.override = { x: style.position.x, y: style.position.y }; flash(`Drag caption ${cap.id} on the video: only it moves`); }
   select(cap, true); renderTags(cap); saveSoon(); redraw();
 }
-const fit = (t) => { t.style.height = "auto"; t.style.height = Math.max(26, t.scrollHeight + 2) + "px"; };
+const fit = (t) => { t.style.height = "auto"; t.style.height = Math.max(32, t.scrollHeight + 2) + "px"; };
 function renumber() { caps.sort((a, b) => a.start - b.start); caps.forEach((c, i) => (c.id = i + 1)); saveSoon(); renderCards(); redraw(); }
 function resort() { renumber(); makeThumbs(); syncSel(); }
 function select(cap, seek, keepFocus) {
@@ -864,6 +870,21 @@ function closeDD() { if (!dd) return; dd.list.remove(); dd.sel._dd.classList.rem
 document.addEventListener("mousedown", (e) => { if (dd && !dd.list.contains(e.target) && e.target.closest(".dd-btn") !== dd.sel._dd) closeDD(); });
 $("#menu").addEventListener("scroll", closeDD);
 window.addEventListener("resize", closeDD);
+
+// ---------- drag the caption list's edge to resize it ----------
+(() => {
+  const KEY = "caption-editor-boardW", DEF = 360, grip = $("#boardGrip");
+  const clampW = (w) => Math.round(Math.max(280, Math.min(w, innerWidth - 320 - 480)));
+  const setW = (w, save) => { w = clampW(w); document.body.style.setProperty("--boardW", w + "px"); if (save) localStorage.setItem(KEY, w); dispatchEvent(new Event("resize")); };
+  const saved = +localStorage.getItem(KEY); if (saved) setW(saved);
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add("gripping");
+    const move = (ev) => setW(ev.clientX, false);
+    const up = (ev) => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); document.body.classList.remove("gripping"); setW(ev.clientX, true); };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("dblclick", () => { localStorage.removeItem(KEY); setW(DEF, false); });
+})();
 document.querySelectorAll("#menu [data-k]").forEach((el) => {
   el.addEventListener("input", () => {
     const k = el.dataset.k;
