@@ -191,6 +191,7 @@ def main():
         chain.append(f"{pairs}concat=n={k}:v=1:a={1 if cut_audio else 0}[vout]" + ("[aout]" if cut_audio else "")); prev = "vout"
     (tmp / "filter.txt").write_text(";\n".join(chain))
     dest = DONE / (f"{NAME} (captions only).mov" if overlay else f"{NAME} (captioned).mp4")
+    if "--out" in sys.argv: dest = Path(sys.argv[sys.argv.index("--out") + 1])  # where the person chose to save it
     partial = dest.with_name(".partial-" + dest.name)  # renamed at the end, so a cancelled export never breaks an earlier one
     def encode(enc):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(RAW), *inputs, "-/filter_complex", str(tmp / "filter.txt"),

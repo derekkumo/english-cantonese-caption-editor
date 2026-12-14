@@ -52,6 +52,12 @@
   .emptyBoard b { color:var(--text); display:block; margin-bottom:4px; }
   .curName { color:var(--dim); font-size:13px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .curName b { color:var(--text); font-weight:500; }
+  .curName { cursor:text; border-radius:6px; padding:3px 6px; margin:-3px -6px; display:inline-flex; align-items:center; gap:5px; }
+  .curName:hover { background:rgba(255,255,255,.06); }
+  .curName .pen { width:12px; height:12px; opacity:0; color:var(--dim); flex:none; }
+  .curName:hover .pen { opacity:1; }
+  .curName input { font:inherit; font-weight:500; color:var(--text); background:#14151a; border:1px solid #ffcc4d; border-radius:5px; padding:2px 6px; width:220px; outline:none; }
+  .ib.off { opacity:.35; }
   .expBtn { display:inline-flex; align-items:center; gap:6px; } .expBtn .chev { width:10px; height:10px; }
   .menu .mi .txt { display:flex; flex-direction:column; min-width:0; flex:1; }
   .menu .mi .txt small { color:var(--dim); font-size:12.5px; font-weight:400; white-space:normal; margin-top:1px; }
@@ -385,7 +391,7 @@
       <button class="ic" id="nextCap" title="Next edit point: the start or end of a caption or video piece (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
     </div>
     <div id="speedWrap">
-      <button id="speed" aria-haspopup="menu" title="Playback speed (F goes one step faster)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0"/><path d="M10 11.5l3.6-3.8"/><circle cx="10" cy="11.5" r="1.1" fill="currentColor" stroke="none"/></svg><span id="speedVal">1×</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l4-4 4 4"/></svg></button>
+      <button id="speed" aria-haspopup="menu" title="Playback speed (F plays faster until you pause)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0"/><path d="M10 11.5l3.6-3.8"/><circle cx="10" cy="11.5" r="1.1" fill="currentColor" stroke="none"/></svg><span id="speedVal">1×</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l4-4 4 4"/></svg></button>
       <div id="speedMenu" role="menu" hidden><div class="smHead">Playback speed</div></div>
     </div>
   </div>
@@ -398,6 +404,7 @@
     </div>
     <span class="tdiv"></span>
     <button class="ib" id="toolSplit" aria-label="Split (S)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="k">S</span><span class="tip">Split at the playhead<span class="kc">S</span></span></button>
+    <button class="ib off" id="toolDel" aria-label="Delete (D)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13M8 5.5V3.8h4v1.7M5.2 5.5l.8 11h8l.8-11M8.4 8.5v5M11.6 8.5v5"/></svg><span class="k">D</span><span class="tip">Delete what's selected<span class="kc">D</span></span></button>
     <div id="selbar" class="none">
       <span id="selLabel">Click a caption or the video to select it</span>
     </div>
@@ -529,7 +536,7 @@ const $ = (s) => document.querySelector(s);
 const video = $("#video"), cv = $("#overlay"), ctx = cv.getContext("2d");
 const off = document.createElement("canvas"); off.width = W; off.height = H; const octx = off.getContext("2d");
 // which video is open: ?p=<its folder name in ~/Caption Editor/Videos>; none = the most recent one
-const PID = new URLSearchParams(location.search).get("p") || "";
+let PID = new URLSearchParams(location.search).get("p") || ""; // changes if the video is renamed
 const api = (u) => u + (u.includes("?") ? "&" : "?") + "p=" + encodeURIComponent(PID);
 const dur = () => video.duration || caps.at(-1)?.end || 1;
 
@@ -1062,6 +1069,7 @@ function markPreset() {
 // ---------- this caption only / selection bar ----------
 function syncSel() {
   const bar = $("#selbar"); bar.classList.toggle("none", !selected);
+  $("#toolDel").classList.toggle("off", !selClip && !selected);
   if (selClip) { $("#selLabel").innerHTML = `<b>Video selected</b><span class="hintx"> · drag its edges to trim · D deletes it</span>`; $("#selLabel").title = ""; }
   else if (!selected) { $("#selLabel").textContent = "Click a caption or the video to select it"; $("#selLabel").title = ""; }
   else if (multi.size > 1) { $("#selLabel").innerHTML = `<b>${multi.size} captions selected</b><span class="hintx"> · drag one to move them together</span>`; $("#selLabel").title = ""; }
@@ -1440,7 +1448,14 @@ function setSpeed(r) {
   document.querySelectorAll("#speedMenu button").forEach((b) => b.classList.toggle("on", +b.dataset.r === r));
 }
 function togglePlay() { if (video.paused) { video.playbackRate = speed; video.play(); } else video.pause(); }
-function faster() { setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]); flash(`Playback speed ${speed}×`); }
+// F, like Final Cut's L: each press plays a step faster, for this play only; pausing goes back to the speed picked in the menu
+function showSpeed(r) { $("#speedVal").textContent = `${r}×`; $("#speed").classList.toggle("fast", r !== 1); }
+function faster() {
+  const next = SPEEDS.find((r) => r > (video.paused ? speed : video.playbackRate) + 1e-9);
+  if (!next) { video.playbackRate = speed; showSpeed(speed); flash(`Back to ${speed}×`); return; }
+  video.playbackRate = next; showSpeed(next); if (video.paused) video.play();
+  flash(`Playing at ${next}× · pausing goes back to ${speed}×`);
+}
 const closeSpeed = () => { $("#speedMenu").hidden = true; $("#speed").classList.remove("open"); };
 SPEEDS.forEach((r) => { const b = document.createElement("button"); b.dataset.r = r; b.setAttribute("role", "menuitemradio");
   b.innerHTML = `<span>${r}×${r === 1 ? "<small>Normal</small>" : ""}</span>`; b.onclick = () => { setSpeed(r); closeSpeed(); }; $("#speedMenu").append(b); });
@@ -1472,7 +1487,7 @@ $("#playBtn").onclick = togglePlay;
 const PLAY_SVG = `<svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z"/></svg>`, PAUSE_SVG = `<svg viewBox="0 0 20 20"><path d="M5 3.5h3.5v13H5zM11.5 3.5H15v13h-3.5z"/></svg>`;
 $("#playBtn").innerHTML = PLAY_SVG;
 video.addEventListener("play", () => { $("#playBtn").innerHTML = PAUSE_SVG; TL.follow = true; }); // play shows the playhead and follows it
-video.addEventListener("pause", () => ($("#playBtn").innerHTML = PLAY_SVG));
+video.addEventListener("pause", () => { $("#playBtn").innerHTML = PLAY_SVG; if (video.playbackRate !== speed) { video.playbackRate = speed; showSpeed(speed); } });
 $("#prevCap").onclick = () => jumpCaption(-1); $("#nextCap").onclick = () => jumpCaption(1);
 const clock = (t) => { const n = Math.round(FPS), f = Math.round(t * FPS), s = Math.floor(f / n), m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f % n).padStart(2, "0")}`; }; // mm:ss:ff, like CapCut
 let lastCap = null, lastT = -1, lastTL = "", lastClock = "";
@@ -1584,7 +1599,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
   // [what it does, detail, keys to press together (each a list), group, short label for the key picture]
   const K = [
     ["Play / pause", "Starts or stops the video", [["Space"]], "play"],
-    ["Playback speed", "One step faster each press; after 2× it goes back to 1×", [["F"]], "play"],
+    ["Play faster", "Each press a bit faster (up to 2×); pausing goes back to normal speed, like Final Cut", [["F"]], "play"],
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
     ["Previous / next edit point", "Where a caption or video piece starts or ends", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
@@ -1594,15 +1609,15 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
     ["Delete", "Whatever is selected: captions or a piece of video (drag a piece's edges to trim it instead)", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
-    ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
+    ["Zoom the timeline", "In or out, around the playhead", [["⌘", "+"], ["⌘", "-"]], "play"],
     ["Show the whole video", "Zoom out to fit it all", [["⇧", "Z"]], "play"],
     ["Snap on / off", "Edges stick to the playhead and each other", [["M"]], "edit"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { "⇧": "", S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { "⇧": "", S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "+": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
-    ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
+    ["` 1 2 3 4 5 6 7 8 9 0 - +".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
     [[["tab", 1.6]].concat("Q W E R T Y U I O P [ ] \\".split(" ").map((k) => [k, 1]))],
     [[["caps", 1.9]].concat("A S D F G H J K L ; '".split(" ").map((k) => [k, 1]), [["return", 1.7]])],
     [[["⇧", 2.4]].concat("Z X C V B N M , . /".split(" ").map((k) => [k, 1]), [["⇧ ", 2.2]])],
@@ -1702,7 +1717,15 @@ async function applyCaptions() {
 }
 async function startExport(kind) {
   newStep(); await saveNow();
-  const r = await fetch(api(`/api/export?kind=${kind}`), { method: "POST" });
+  let to = null;
+  if (kind !== "captions") { // the Mac's Save window: pick the folder and the name (Return keeps what's filled in)
+    const c = await fetch(api(`/api/export/choose?kind=${kind}`), { method: "POST" });
+    if (c.status === 409) return showPop("Another export is running", "Try again when it's done.", []);
+    const cj = await c.json(); if (cj.cancelled) return;
+    if (!c.ok) { showPop("Couldn't save there", esc(cj.error || "Pick another folder."), [["popClose", "Close"]]); $("#popClose").onclick = hidePop; return; }
+    to = cj.path;
+  }
+  const r = await fetch(api(`/api/export?kind=${kind}`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
   if (r.status === 409) return showPop("Another export is running", "Try again when it's done.", []);
   if (r.ok) pollExport();
 }
@@ -1733,7 +1756,7 @@ async function pollExport(first) {
   if (s.file && s.kind === "captions") return applyCaptions();
   if (s.file) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
-    showPop(`✓ ${x.title} exported`, esc(s.file), [["popClose", "Close"], ["popReveal", "Show in Finder", "primary"]]);
+    showPop(`✓ ${x.title} exported`, `${esc(s.file)}${s.folder ? `<br><small>in ${esc(s.folder)}</small>` : ""}`, [["popClose", "Close"], ["popReveal", "Show in Finder", "primary"]]);
     $("#popReveal").onclick = () => fetch(api("/api/reveal"), { method: "POST" });
     $("#popClose").onclick = hidePop;
   } else if (s.error === "cancelled") { showPop(s.kind === "captions" ? "Stopped" : "Export cancelled", "Nothing was changed.", []); setTimeout(hidePop, 2500); }
@@ -1820,6 +1843,29 @@ function openFile(f) {
   x.send(f);
 }
 
+// ---------- the video's name, top left: click it to rename (its folder and the name exports start with) ----------
+let curName = "";
+function showName(n) { curName = n; $("#curName").innerHTML = `Editing <b>${esc(n)}</b><svg class="pen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>`; $("#curName").title = "Click to rename"; }
+$("#curName").onclick = () => {
+  if ($("#curName input") || !PID) return;
+  const inp = document.createElement("input"); inp.value = curName; inp.maxLength = 80; inp.setAttribute("aria-label", "Video name");
+  $("#curName").replaceChildren(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = async (keep) => {
+    if (done) return; done = true;
+    const want = inp.value.trim();
+    if (!keep || !want || want === curName) return showName(curName);
+    const r = await fetch(api("/api/project"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: want }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { showName(curName); return flash(j.error || "Couldn't rename it"); }
+    PID = j.id; history.replaceState(history.state, "", `/?p=${encodeURIComponent(PID)}`);
+    showName(j.name); flash(`Renamed to “${j.name}”`);
+  };
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
+  inp.onblur = () => finish(true);
+};
+$("#toolDel").onclick = () => { if (selClip) deleteClip(); else if (selected) deleteCaption(selected); else flash("Select a caption or a piece of video first"); };
+
 // ---------- boot ----------
 (async () => {
   const proj = await fetch(api("/api/project"));
@@ -1832,7 +1878,7 @@ function openFile(f) {
     $("#boardCount").innerHTML = ""; return;
   }
   const pname = (await proj.json()).name;
-  $("#curName").innerHTML = `Editing <b>${esc(pname)}</b>`; $("#curName").title = pname;
+  showName(pname);
   video.src = api("/video");
   let defs;
   [FONTS, PRESETS, style, caps, defs] = await Promise.all(["/fonts.json", "/presets.json", api("/api/style"), api("/api/captions"), "/api/default-style"].map((u) => fetch(u).then((r) => r.json())));

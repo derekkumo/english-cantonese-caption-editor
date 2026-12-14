@@ -31,19 +31,22 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   - **B** Blade: click a caption or the video to cut it there. **H** Hand: drag to look along the timeline.
   - **S** Split at the playhead: the selected caption or video, or both when nothing is selected.
     The words are shared out, so check both halves.
-  - **D** deletes what's selected. Said something twice? Split the video before and after it, click that piece
+  - **D** (or the bin button) deletes what's selected. Said something twice? Split the video before and after it, click that piece
     and press **D**: it's taken out of the export and the timeline closes up.
   - Drag either edge of a piece of video to trim it (or drag it back out to bring the video back); the timeline
     closes up, so there's never a gap.
   - **M** snapping on/off, **⇧Z** shows the whole video, ⌘+ / ⌘− zoom.
 - Moving around: **Space** play, **↑ / ↓** previous/next edit point, **← / →** one frame (with ⇧: one second).
-  The speed button next to the player (or **F**) plays at 1× to 2×, and stays at what you pick.
+  The speed button next to the player plays at 1× to 2×, and stays at what you pick. **F** plays a step faster
+  each press, for that play only: pausing goes back to your speed (like Final Cut).
 - ⌘Z undoes anything. **Shortcuts** at the top lists every key.
 - Pick a look under **Presets** on the right; **Save as default** makes new videos start with your look.
 - **Export** (top right):
   - **Video with captions**: an MP4 with the captions on the video.
   - **Captions only**: a transparent MOV to lay on top of your video in CapCut.
-- When it's done, **Show in Finder** opens the file.
+  The Mac's Save window asks where to save it and what to call it (press Return to keep what's filled in;
+  it starts in the folder you used last). When it's done, **Show in Finder** opens the file.
+- Click the video's name at the top left to rename it; exports are named after it.
 
 **How to use** and **Shortcuts** at the top explain the rest. Every change saves by itself.
 
@@ -54,7 +57,7 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   Videos/
     <video name>/
       raw/    the video you opened (a copy; your original isn't touched)
-      done/   your exports
+      done/   your exports (unless you save them somewhere else)
   app/        the editor itself (don't edit)
 ```
 

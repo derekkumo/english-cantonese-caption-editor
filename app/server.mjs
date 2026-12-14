@@ -35,6 +35,7 @@ const DEFAULT_STYLE = path.join(SETTINGS, "default-style.json");
 const KEY_FILE = path.join(SETTINGS, "claude-key");
 const WORDS_FILE = path.join(SETTINGS, "names-and-words.txt"); // names Create captions should listen for (Rambo, ButcherBox…)
 const claudeWords = () => (fs.existsSync(WORDS_FILE) ? fs.readFileSync(WORDS_FILE, "utf8").trim() : "");
+const EXPORT_DIR_FILE = path.join(SETTINGS, "export-folder.txt"); // the folder the last export was saved in: the next one starts there
 const claudeKey = () => (fs.existsSync(KEY_FILE) ? fs.readFileSync(KEY_FILE, "utf8").trim() : "");
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const defaultStyle = () => (fs.existsSync(DEFAULT_STYLE) ? readJSON(DEFAULT_STYLE) : Object.values(PRESETS)[0]);
@@ -109,7 +110,7 @@ function newFolderName(file) {
 }
 
 // ---------- exports ----------
-let render = { running: false, project: null, kind: null, log: "", file: null, error: null, started: 0, child: null, cancelled: false };
+let render = { running: false, project: null, kind: null, log: "", file: null, path: null, out: "", error: null, started: 0, child: null, cancelled: false };
 // a short, readable reason for a failed export (the full log goes to ~/Caption Editor/.settings/last-export.log)
 function reason(log, code) {
   if (/ffmpeg/.test(log) && /(not found|No such file|ENOENT)/.test(log)) return "ffmpeg isn't installed: run the installer again";
@@ -215,13 +216,51 @@ http.createServer(async (req, res) => {
       save(pr.cuts, { cuts: list, splits }); return json(res, 200, { ok: true });
     }
 
+    // rename a video (the top left): its folder and the name its exports start with
+    if (p === "/api/project" && req.method === "PUT") {
+      const want = String((await body(req)).name || "").replace(/[\/\\:]/g, "-").replace(/\s+/g, " ").replace(/^[.\s]+/, "").trim().slice(0, 80);
+      if (!want) return json(res, 400, { error: "Type a name first" });
+      if (render.running && render.project === pr.id) return json(res, 409, { error: "Wait until the export finishes, then rename it" });
+      if (want !== pr.id) {
+        const to = path.join(VIDEOS, want);
+        if (want.toLowerCase() !== pr.id.toLowerCase() && fs.existsSync(to)) return json(res, 409, { error: `There's already a video called "${want}"` });
+        fs.renameSync(pr.dir, to);
+        if (render.project === pr.id) render.project = want;
+      }
+      const mf = path.join(VIDEOS, want, ".editor/meta.json"); save(mf, { ...readJSON(mf), name: want });
+      return json(res, 200, { id: want, name: want });
+    }
+    // where to save an export: the Mac's own Save window, with the name and the last folder filled in (Return keeps them)
+    if (p === "/api/export/choose" && req.method === "POST") {
+      if (render.running) return json(res, 409, { error: "already exporting" });
+      const overlay = url.searchParams.get("kind") === "overlay";
+      const base = pr.name.replace(/[\/\\:]+/g, "-").replace(/^[.\s]+|[.\s]+$/g, "") || "Video";
+      const name = overlay ? `${base} (captions only).mov` : `${base} (captioned).mp4`;
+      let dir = fs.existsSync(EXPORT_DIR_FILE) ? fs.readFileSync(EXPORT_DIR_FILE, "utf8").trim() : "";
+      if (!dir || !fs.existsSync(dir)) { dir = pr.exportDir; fs.mkdirSync(dir, { recursive: true }); }
+      let out = process.env.CAPTION_EDITOR_TEST_SAVE_TO; // tests only: skip the window
+      if (!out) {
+        const script = ["on run argv", "activate", "set f to choose file name with prompt (item 1 of argv) default name (item 2 of argv) default location (POSIX file (item 3 of argv) as alias)",
+                        "return POSIX path of f", "end run"];
+        try { out = String(await run("osascript", [...script.flatMap((l) => ["-e", l]), overlay ? "Save the captions as" : "Save the video as", name, dir])).trim(); }
+        catch { return json(res, 200, { cancelled: true }); }
+      }
+      if (!path.isAbsolute(out)) return json(res, 400, { error: "That isn't a place on this Mac" });
+      if (!/\.(mp4|mov)$/i.test(out)) out += overlay ? ".mov" : ".mp4"; // the name typed without .mp4
+      else if (overlay && /\.mp4$/i.test(out)) out = out.replace(/\.mp4$/i, ".mov"); // captions only keep their transparency in a .mov
+      if (!fs.existsSync(path.dirname(out))) return json(res, 400, { error: "That folder doesn't exist" });
+      fs.writeFileSync(EXPORT_DIR_FILE, path.dirname(out));
+      return json(res, 200, { path: out, file: path.basename(out), folder: path.basename(path.dirname(out)) });
+    }
     if (p === "/api/export" && req.method === "POST") {
       if (render.running) return json(res, 409, { error: "already exporting" });
       const kind = ["overlay", "captions"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "video";
-      render = { running: true, project: pr.id, kind, log: "", file: null, error: null, started: Date.now(), child: null, cancelled: false };
+      const want = kind === "captions" ? "" : String((await body(req).catch(() => ({})))?.to || "");
+      const out = want && path.isAbsolute(want) && /\.(mp4|mov)$/i.test(want) && fs.existsSync(path.dirname(want)) ? want : "";
+      render = { running: true, project: pr.id, kind, log: "", file: null, path: null, out, error: null, started: Date.now(), child: null, cancelled: false };
       // its own process group, so Cancel stops ffmpeg too
       // "captions" = Create captions (transcribe.py: listen with SenseVoice, translate with Qwen); the others export
-      const args = kind === "captions" ? [path.join(APP, "transcribe.py"), pr.dir] : [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : [])];
+      const args = kind === "captions" ? [path.join(APP, "transcribe.py"), pr.dir] : [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : []), ...(out ? ["--out", out] : [])];
       const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
       if (kind === "captions") { env.ANTHROPIC_API_KEY = claudeKey(); env.CAPTION_WORDS = claudeWords(); }
       const child = spawn(PYTHON, args, { cwd: APP, detached: true, env });
@@ -233,10 +272,11 @@ http.createServer(async (req, res) => {
         render.running = false; render.child = null;
         const m = render.log.match(/-> (.+\.(mp4|mov|json))/);
         if (render.cancelled) render.error = "cancelled";
-        else if (code === 0 && m) render.file = path.basename(m[1].trim());
+        else if (code === 0 && m) { render.path = m[1].trim(); render.file = path.basename(render.path); }
         else { render.error = reason(render.log, code); fs.writeFileSync(path.join(SETTINGS, "last-export.log"), render.log); }
         if (render.cancelled && fs.existsSync(pr.exportDir)) // a cancelled export leaves half-written files behind: tidy them
           for (const n of fs.readdirSync(pr.exportDir)) if (n.startsWith(".partial-") || n.startsWith(".overlays")) fs.rmSync(path.join(pr.exportDir, n), { recursive: true, force: true });
+        if (render.cancelled && render.out) fs.rmSync(path.join(path.dirname(render.out), ".partial-" + path.basename(render.out)), { force: true });
       });
       return json(res, 200, { ok: true });
     }
@@ -249,7 +289,7 @@ http.createServer(async (req, res) => {
     }
     if (p === "/api/export" && req.method === "GET") {
       const mine = render.project === pr.id;
-      return json(res, 200, { running: render.running && mine, busy: render.running && !mine, kind: mine ? render.kind : null, file: mine ? render.file : null,
+      return json(res, 200, { running: render.running && mine, busy: render.running && !mine, kind: mine ? render.kind : null, file: mine ? render.file : null, folder: mine && render.path ? path.basename(path.dirname(render.path)) : null,
                               error: mine ? render.error : null, seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0,
                               progress: mine ? Number((render.log.match(/PROGRESS ([\d.]+)(?![\s\S]*PROGRESS)/) || [])[1] || 0) : 0 });
     }
@@ -258,7 +298,7 @@ http.createServer(async (req, res) => {
       return fs.existsSync(f) ? json(res, 200, readJSON(f)) : json(res, 404, { error: "no captions made yet" });
     }
     if (p === "/api/reveal" && req.method === "POST") { // Finder, on the new file in the video's done folder
-      const f = render.project === pr.id && render.file && path.join(pr.exportDir, render.file);
+      const f = render.project === pr.id && render.path;
       if (f && fs.existsSync(f)) spawn("open", ["-R", f]); else spawn("open", [pr.exportDir]);
       return json(res, 200, { ok: true });
     }
