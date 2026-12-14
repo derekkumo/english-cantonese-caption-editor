@@ -325,7 +325,7 @@
       <img id="safe" src="/safe-zone.png" alt="">
       <canvas id="overlay" width="1080" height="1920"></canvas>
       <div id="ownBadge"></div>
-      <div id="welcome"><b>Open a video to start</b><span>Drag a video here, or</span><button class="primary" id="welcomeOpen">Choose a video</button></div>
+      <div id="welcome"><b>Open a video to start</b><span>Drag a video here, or</span><button class="primary" id="welcomeOpen">Open a video</button></div>
       <div id="fsHint">Space play / pause · Esc to leave full screen</div>
     </div>
   </div>
@@ -1396,7 +1396,7 @@ $("#openBtn").onclick = async (e) => {
   e.stopPropagation(); if (menu?._btn === $("#openBtn")) return closeMenu();
   const list = await (await fetch("/api/projects")).json();
   openMenu($("#openBtn"), false,
-    `<div class="mi new" data-new><span class="ic">${UPLOAD}</span><span class="txt"><b>Choose a video from your computer…</b><small>or drag a video onto the page</small></span></div>`
+    `<div class="mi new" data-new><span class="ic">${UPLOAD}</span><span class="txt"><b>Open a new video</b><small>From your computer, or drag one onto the page</small></span></div>`
     + (list.length ? `<div class="sep"></div><div class="lbl">Recent videos</div>` : "")
     + list.map((p) => `<div class="mi${p.id === PID ? " cur" : ""}" data-id="${esc(p.id)}" title="${p.id === PID ? "Open now" : "Open this video"}"><span class="nm">${p.id === PID ? "✓ " : ""}${esc(p.name)}</span>`
       + `<span class="x" data-rm="${esc(p.id)}" data-name="${esc(p.name)}" title="Remove this video (its folder goes to the Trash)">×</span>` + `</div>`).join(""),
