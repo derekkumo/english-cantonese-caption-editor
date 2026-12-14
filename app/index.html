@@ -1337,7 +1337,7 @@ $("#zFit").onclick = () => { TL.start = 0; TL.span = edur(); clampView(); };
 
 // ---------- playback ----------
 // The speed you pick stays until you change it (also after pausing, clicking the timeline or reopening the app)
-const SPEEDS = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2];
+const SPEEDS = [1, 1.1, 1.25, 1.5, 2];
 let speed = SPEEDS.includes(+localStorage.getItem("caption-editor-speed")) ? +localStorage.getItem("caption-editor-speed") : 1;
 function setSpeed(r) {
   speed = r; video.playbackRate = r; video.defaultPlaybackRate = r; localStorage.setItem("caption-editor-speed", r);
@@ -1469,7 +1469,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
   // [what it does, detail, keys to press together (each a list), group, short label for the key picture]
   const K = [
     ["Play / pause", "Starts or stops the video", [["Space"]], "play"],
-    ["Playback speed", "One step faster each press; after 2× it goes back to 0.5×", [["F"]], "play"],
+    ["Playback speed", "One step faster each press; after 2× it goes back to 1×", [["F"]], "play"],
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
     ["Previous / next edit point", "Where a caption or video piece starts or ends", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
