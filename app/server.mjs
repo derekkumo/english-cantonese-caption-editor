@@ -69,6 +69,33 @@ function project(id) {
   return { id, name: meta.name, created: meta.created, dir, video: f && path.join(raw, f), caps: path.join(ed, "captions.json"),
            style: path.join(ed, "style.json"), cuts: path.join(ed, "cuts.json"), exportDir: path.join(dir, "done") };
 }
+const run = (cmd, args) => new Promise((ok, fail) => {
+  const ch = spawn(cmd, args), out = [];
+  ch.stdout.on("data", (d) => out.push(d)); ch.on("error", fail);
+  ch.on("close", (code) => (code === 0 ? ok(Buffer.concat(out)) : fail(new Error(`${cmd} failed`))));
+});
+async function mediaInfo(pr) {
+  const file = path.join(pr.dir, ".editor/media.json"), st = fs.statSync(pr.video), stamp = `${st.size}-${st.mtimeMs}`;
+  if (fs.existsSync(file)) { const m = readJSON(file); if (m.stamp === stamp) return m; }
+  let fps = 30;
+  try {
+    const r = JSON.parse(String(await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate", "-of", "json", pr.video]))).streams[0];
+    const f = (x) => { const [a, b] = String(x || "").split("/").map(Number); return a && b ? a / b : 0; };
+    fps = f(r.r_frame_rate) || f(r.avg_frame_rate) || 30; if (fps > 120) fps = f(r.avg_frame_rate) || 30;
+  } catch {}
+  const RATE = 100, SR = 8000, per = SR / RATE; let peaks = [];
+  try {
+    const pcm = await run("ffmpeg", ["-v", "error", "-i", pr.video, "-vn", "-ac", "1", "-ar", String(SR), "-f", "s16le", "-"]);
+    const n = Math.floor(pcm.length / 2), count = Math.ceil(n / per);
+    for (let i = 0; i < count; i++) {
+      let m = 0; for (let j = i * per; j < Math.min(n, (i + 1) * per); j++) { const v = Math.abs(pcm.readInt16LE(j * 2)); if (v > m) m = v; }
+      peaks.push(m);
+    }
+    const top = Math.max(1, ...peaks.slice().sort((a, b) => a - b).slice(Math.floor(peaks.length * 0.995))); // ignore the odd spike
+    peaks = peaks.map((v) => Math.min(1, +(v / top).toFixed(3)));
+  } catch { peaks = []; }
+  const m = { stamp, fps: +fps.toFixed(4), rate: RATE, peaks }; save(file, m); return m;
+}
 function listProjects() {
   return fs.readdirSync(VIDEOS).map(project).filter((p) => p?.video)
     .map(({ id, name, created }) => ({ id, name, created })).sort((a, b) => (b.created || 0) - (a.created || 0));
@@ -175,6 +202,8 @@ http.createServer(async (req, res) => {
       save(pr.caps, caps); return json(res, 200, { ok: true });
     }
     if (p === "/api/style" && req.method === "PUT") { save(pr.style, await body(req)); return json(res, 200, { ok: true }); }
+    // frame rate and the sound's loudness (100 peaks a second) for the timeline; worked out once per video, then kept
+    if (p === "/api/media" && req.method === "GET") return json(res, 200, await mediaInfo(pr));
     // the video track: parts taken out ({cuts: [[start, end], …]} in the video's own seconds; the export leaves them out) and where it's split
     if (p === "/api/cuts" && req.method === "GET") return json(res, 200, fs.existsSync(pr.cuts) ? readJSON(pr.cuts) : []);
     if (p === "/api/cuts" && req.method === "PUT") {

@@ -187,8 +187,8 @@
   header .hbtn svg { width:16px; height:16px; stroke:currentColor; flex:none; }
   #zFit, header button, #saveState { white-space:nowrap; }
   #saveState { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .tools { display:inline-flex; background:#0e0f11; border:1px solid #393c43; border-radius:8px; padding:2px; gap:2px; }
-  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
+  .tools { display:inline-flex; gap:6px; }
+  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:#0e0f11; border:1px solid #393c43; border-radius:7px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
   .tools #toolSel svg path { stroke-width:0; } .tools #toolSplit svg path + path { stroke-width:2; }
@@ -361,9 +361,9 @@
   <div id="transport">
     <span id="tc">0:00.00 <span class="dur">/ 0:00.00</span></span>
     <div class="playctl">
-      <button class="ic" id="prevCap" title="Previous caption (↑)"><svg viewBox="0 0 20 20"><path d="M5 4h2v12H5zM16 4v12L8 10z"/></svg></button>
+      <button class="ic" id="prevCap" title="Previous edit point: the start or end of a caption or video piece (↑)"><svg viewBox="0 0 20 20"><path d="M5 4h2v12H5zM16 4v12L8 10z"/></svg></button>
       <button id="playBtn" title="Play / pause (Space)"></button>
-      <button class="ic" id="nextCap" title="Next caption (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
+      <button class="ic" id="nextCap" title="Next edit point: the start or end of a caption or video piece (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
     </div>
     <button id="speed" title="Playback speed: click to change, or press F">1×</button>
   </div>
@@ -661,6 +661,10 @@ function redraw() {
 
 // ---------- storyboard (left) ----------
 const fmt = (t) => t.toFixed(2);
+// frames: every time the editor sets lands on a frame of the video (its frame rate comes from the server)
+let FPS = 30, PEAKS = [], PEAK_RATE = 100;
+const fr = (t) => Math.round(t * FPS) / FPS;
+const q3 = (t) => +fr(t).toFixed(3);
 const thumbs = new Map(); // start time → thumbnail, so undo/redo keeps them
 const thumbOf = (cap) => thumbs.get(cap.start.toFixed(2)) || "";
 const ADD_EN = "✎ Add the English"; // what Create captions writes on a line it couldn't translate
@@ -703,7 +707,7 @@ function renderCards() {
     el.querySelector(".zh").addEventListener("input", (e) => { cap.zh = e.target.value; fit(e.target); saveSoon(); redraw(); });
     el.querySelectorAll("textarea").forEach((t) => t.addEventListener("focus", () => select(cap, true, true)));
     const setT = (which, input) => {
-      const v = Math.round(parseFloat(input.value) * 100) / 100;
+      const v = q3(parseFloat(input.value));
       const ok = Number.isFinite(v) && v >= 0 && v <= dur() && (which === "start" ? v < cap.end : v > cap.start);
       if (!ok) { input.value = fmt(cap[which]); flash(which === "start" ? "The start has to be before the end" : "The end has to be after the start"); return; }
       newStep(); cap[which] = v; resort();
@@ -776,7 +780,7 @@ function cutText(text, f, cjk) {
   return [text.slice(0, at).trim().replace(/[，,、]$/, ""), text.slice(at).trim()];
 }
 function splitCaption(cap, t) {
-  t = +t.toFixed(2);
+  t = q3(t);
   if (t - cap.start < 0.2 || cap.end - t < 0.2) { flash("Too close to the edge to cut: each part needs at least 0.2 s"); return; }
   newStep();
   const f = (t - cap.start) / (cap.end - cap.start);
@@ -809,14 +813,14 @@ function splitAtPlayhead() {
 }
 function splitVideo(t) {
   if (!pieces().some(([a, b]) => t > a + 0.05 && t < b - 0.05)) { flash("Move the playhead into the video to split it there"); return; }
-  newStep(); vsplits.push(+t.toFixed(2)); tlChanged(); saveSoon();
+  newStep(); vsplits.push(q3(t)); tlChanged(); saveSoon();
   flash("Video split · click a piece on the video track, then D deletes it");
 }
 // D on a selected video piece: that part of the video is taken out, its captions with it, and the timeline closes up
 function deleteClip() {
   if (!selClip) return;
   const [a, b] = selClip; newStep();
-  cuts.push([+a.toFixed(2), +b.toFixed(2)]); normCuts();
+  cuts.push([q3(a), q3(b)]); normCuts();
   vsplits = vsplits.filter((t) => t <= a || t >= b);
   const inside = (c) => c.start >= a - 0.01 && c.end <= b + 0.01, n = caps.filter(inside).length;
   caps = caps.filter((c) => !inside(c)); selClip = null; selected = null; multi.clear();
@@ -824,7 +828,7 @@ function deleteClip() {
   flash(`Deleted ${(b - a).toFixed(1)} s of video${n ? ` and ${n} caption${n > 1 ? "s" : ""} on it` : ""} · ⌘Z brings it back`);
 }
 function addCaption() {
-  const t = +video.currentTime.toFixed(2);
+  const t = q3(video.currentTime);
   const next = caps.find((c) => c.start > t);
   if ((next ? next.start : dur()) - t < 0.3) { flash("No room for a new caption here: move the playhead a little earlier"); return; }
   newStep();
@@ -1045,7 +1049,7 @@ for (const [id, key] of [["#ovScale", "scale"], ["#ovY", "y"], ["#ovX", "x"]]) {
 function setTime(which) {
   const cap = selected || current(); if (!cap) return;
   newStep();
-  const t = +video.currentTime.toFixed(2);
+  const t = q3(video.currentTime);
   if (which === "start" ? t >= cap.end : t <= cap.start) { flash(which === "start" ? "Start has to be before the end" : "End has to be after the start"); return; }
   cap[which] = t; resort(); select(cap, false); flash(`${which === "start" ? "Start" : "End"} of #${cap.id} set to ${t.toFixed(2)} s`);
 }
@@ -1106,7 +1110,7 @@ const tl = $("#timeline"), tctx = tl.getContext("2d");
 // The timeline shows the video as it will be exported: deleted parts are gone and everything after them moves up.
 // Captions, cuts and splits keep the video's own times ("source"); TL.start/span are in timeline time.
 const TL = { start: 0, span: 20, hover: null, drag: null };
-const RULER_Y = 4, RULER_H = 24, VID_H = 30; let BLOCK_Y = 33, BLOCK_H = 90, VID_Y = 130;
+const RULER_Y = 4, RULER_H = 24, VID_H = 46; let BLOCK_Y = 33, BLOCK_H = 90, VID_Y = 130;
 function normCuts() {
   const m = [];
   for (const [a, b] of [...cuts].sort((x, y) => x[0] - y[0])) { const l = m.at(-1); if (l && a <= l[1] + 0.01) l[1] = Math.max(l[1], b); else m.push([a, b]); }
@@ -1127,10 +1131,10 @@ const tlW = () => tl.clientWidth;
 const tx = (t) => ((toE(t) - TL.start) / TL.span) * tlW();
 const xe = (x) => TL.start + (x / tlW()) * TL.span;
 const xt = (x) => toS(xe(x));
-function clampView() { TL.span = Math.min(edur(), Math.max(2, TL.span)); TL.start = Math.min(Math.max(0, TL.start), edur() - TL.span); }
+function clampView() { TL.span = Math.min(edur(), Math.max(0.5, TL.span)); TL.start = Math.min(Math.max(0, TL.start), edur() - TL.span); }
 function revealOnTimeline(cap) { const s = toE(cap.start), e = toE(cap.end); if (s < TL.start || e > TL.start + TL.span) { TL.start = s - TL.span * 0.25; clampView(); } }
-function niceStep(span, px) { const target = span / (px / 70); for (const s of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60]) if (s >= target) return s; return 60; }
-const tfmt = (t, step) => { const m = Math.floor(t / 60), s = t - m * 60; return step < 1 ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${String(Math.round(s)).padStart(2, "0")}`; };
+function niceStep(span, px) { const target = span / (px / 70); for (const s of [1 / FPS, 2 / FPS, 5 / FPS, 10 / FPS, 0.5, 1, 2, 5, 10, 15, 30, 60]) if (s >= target - 1e-9) return s; return 60; }
+const tfmt = (t, step) => step < 1 ? clock(t) : (() => { const r = Math.round(t), m = Math.floor(r / 60); return `${m}:${String(r - m * 60).padStart(2, "0")}`; })();
 const sameClip = (p, q) => !!p && !!q && Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
 function drawTimeline() {
   const dpr = devicePixelRatio || 1, w = tlW(), h = tl.clientHeight;
@@ -1142,7 +1146,7 @@ function drawTimeline() {
   const step = niceStep(TL.span, w), minor = step / 5;
   c.font = "12px ui-monospace, Menlo, monospace"; c.textBaseline = "top";
   for (let s = Math.floor(TL.start / minor) * minor; s <= TL.start + TL.span; s += minor) {
-    const x = Math.round(((s - TL.start) / TL.span) * w) + 0.5, major = Math.abs(s / step - Math.round(s / step)) < 1e-6;
+    const x = Math.round(((s - TL.start) / TL.span) * w) + 0.5, major = Math.abs(s / step - Math.round(s / step)) < 1e-4;
     c.strokeStyle = major ? "#7d8089" : "#3d4047"; c.beginPath(); c.moveTo(x, RULER_Y + (major ? 0 : 12)); c.lineTo(x, RULER_Y + RULER_H); c.stroke();
     if (major) { c.fillStyle = "#c2c4ca"; c.fillText(tfmt(Math.max(0, s), step), x + 3, RULER_Y); }
   }
@@ -1171,15 +1175,24 @@ function drawTimeline() {
     c.fillStyle = sel ? "#24506a" : "#1d3a4c"; c.strokeStyle = sel ? "#ffcc4d" : "#3b6a86"; c.lineWidth = sel ? 2 : 1;
     c.beginPath(); c.roundRect(x0 + 1, VID_Y + 0.5, bw, VID_H, 5); c.fill(); c.stroke();
     c.save(); c.beginPath(); c.rect(x0 + 4, VID_Y, bw - 6, VID_H); c.clip();
-    c.fillStyle = "rgba(255,255,255,.07)"; for (let fx = x0 + 6; fx < x1; fx += 14) { c.fillRect(fx, VID_Y + 3, 6, 4); c.fillRect(fx, VID_Y + VID_H - 6, 6, 4); }
-    if (bw > 50) { c.fillStyle = sel ? "#ffe39a" : "#b9d7ea"; c.fillText("Video", x0 + 8, VID_Y + VID_H / 2 + 1); }
+    // the sound's waveform, so you can see where words start and stop
+    if (PEAKS.length) {
+      const mid = VID_Y + VID_H * 0.6, amp = VID_H * 0.36;
+      c.fillStyle = sel ? "rgba(255,227,154,.8)" : "rgba(150,205,235,.75)";
+      for (let x = Math.max(0, Math.floor(x0 + 2)); x < Math.min(w, x1 - 1); x++) {
+        const i0 = Math.floor(xt(x) * PEAK_RATE), i1 = Math.max(i0 + 1, Math.floor(xt(x + 1) * PEAK_RATE));
+        let m = 0; for (let i = i0; i < i1 && i < PEAKS.length; i++) if (PEAKS[i] > m) m = PEAKS[i];
+        const hh = Math.max(0.5, m * amp); c.fillRect(x, mid - hh, 1, hh * 2);
+      }
+    }
+    if (bw > 50) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = sel ? "#ffe39a" : "#b9d7ea"; c.fillText("Video", x0 + 7, VID_Y + 9); }
     c.restore();
   }
   // where video was deleted: a small red mark at the join
   for (const [a] of cuts) { const x = tx(a); if (x < -6 || x > w + 6) continue; c.fillStyle = "#ff5a5f"; c.beginPath(); c.moveTo(x - 5, VID_Y - 3); c.lineTo(x + 5, VID_Y - 3); c.lineTo(x, VID_Y + 4); c.fill(); }
   // hover line
   if (TL.hover != null && !TL.drag) {
-    const x = Math.round(tx(tool === "blade" ? snapPlayhead(TL.hover) : TL.hover)) + 0.5;
+    const x = Math.round(tx(fr(tool === "blade" ? snapPlayhead(TL.hover) : TL.hover))) + 0.5;
     if (tool === "blade" && TL.bladeHit) { // where the blade will cut
       const y0 = TL.bladeHit === "video" ? VID_Y - 3 : BLOCK_Y - 4, y1 = TL.bladeHit === "video" ? VID_Y + VID_H + 3 : BLOCK_Y + BLOCK_H + 4;
       c.strokeStyle = "#ffcc4d"; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
@@ -1222,15 +1235,15 @@ function selectClip(pc) {
   selected = null; multi.clear(); selClip = pc; paintSel(); syncSel(); redraw();
 }
 const tlPos = (e) => { const r = tl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-const seekTo = (t) => { video.currentTime = Math.min(dur() - 0.01, Math.max(0, t)); };
+const seekTo = (t) => { video.currentTime = Math.min(fr(dur() - 1 / FPS), Math.max(0, fr(t))) + 0.0005; }; // on a frame (a hair past it, so that frame shows)
 tl.addEventListener("pointerdown", (e) => {
   const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause(); setSpeed(1);
   if (onVideoRow(p.y)) {
-    if (tool === "blade") { splitVideo(snapPlayhead(xt(p.x))); return; }
+    if (tool === "blade") { splitVideo(fr(snapPlayhead(xt(p.x)))); return; }
     const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
   }
   const hit = hitBlock(p.x, p.y);
-  if (tool === "blade") { const t = snapPlayhead(xt(p.x)), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
+  if (tool === "blade") { const t = fr(snapPlayhead(xt(p.x))), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
   if (!hit) { if (p.y >= BLOCK_Y) clearSel(); seekTo(snapEdges(xt(p.x))); TL.drag = { kind: "scrub" }; return; }
   if (e.shiftKey) { shiftPick(hit.cap); return; }
   if (hit.part === "body" && multi.size > 1 && multi.has(hit.cap)) { // drag one of several: they all move together
@@ -1260,14 +1273,14 @@ tl.addEventListener("pointermove", (e) => {
   const move = (v) => toS(toE(v) + dt);
   if (d.kind === "group") {
     const k = Math.min(d.max, Math.max(d.min, dt));
-    d.items.forEach(({ c, s0, e0 }) => { c.start = +toS(toE(s0) + k).toFixed(2); c.end = +(c.start + (e0 - s0)).toFixed(2); });
+    d.items.forEach(({ c, s0, e0 }) => { c.start = q3(toS(toE(s0) + k)); c.end = q3(c.start + (e0 - s0)); });
     seekTo(d.cap.start + 0.02); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
   }
   const snap = (v) => snapTime(v, d.cap);
   const cap = d.cap, MIN = 0.2;
-  if (d.kind === "start") cap.start = +Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))).toFixed(2);
-  if (d.kind === "end") cap.end = +Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))).toFixed(2);
-  if (d.kind === "body") { const len = d.e0 - d.s0; const s = Math.min(d.max - len, Math.max(d.min, move(d.s0))); cap.start = +s.toFixed(2); cap.end = +(s + len).toFixed(2); }
+  if (d.kind === "start") cap.start = q3(Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))));
+  if (d.kind === "end") cap.end = q3(Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))));
+  if (d.kind === "body") { const len = d.e0 - d.s0; const s = Math.min(d.max - len, Math.max(d.min, move(d.s0))); cap.start = q3(s); cap.end = q3(s + len); }
   if (d.kind === "start" || d.kind === "body") seekTo(cap.start + 0.02); else seekTo(cap.end - 0.02);
   tl.style.cursor = d.kind === "body" ? "grabbing" : "ew-resize";
   saveSoon();
@@ -1293,10 +1306,17 @@ const SPEEDS = [1, 1.1, 1.25, 1.5, 2]; // 2× is the fastest
 function setSpeed(r) { video.playbackRate = r; $("#speed").textContent = `${r}×`; }
 function togglePlay() { if (video.paused) { setSpeed(1); video.play(); } else { video.pause(); setSpeed(1); } }
 function faster() { const i = SPEEDS.indexOf(video.playbackRate); setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]); if (video.paused) video.play(); }
+// ↑ / ↓: the previous / next edit point: where any caption or piece of video starts or ends, on the exact frame
+function editPoints() {
+  const pts = [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()].map(fr);
+  return [...new Set(pts.map((p) => p.toFixed(4)))].map(Number).filter((p) => p < dur() - 1e-3 && !cuts.some(([a, b]) => p >= a - 1e-3 && p < b - 1e-3)).sort((a, b) => a - b);
+}
 function jumpCaption(dir) {
-  const t = video.currentTime + 0.001, cur = current();
-  const target = dir > 0 ? caps.find((c) => c.start > t) : caps.filter((c) => c.start < (cur ? cur.start - 0.001 : t)).at(-1);
-  if (target) { video.pause(); setSpeed(1); select(target, false); video.currentTime = target.start + 0.05; }
+  const t = fr(video.currentTime), pts = editPoints();
+  const target = dir > 0 ? pts.find((p) => p > t + 1e-4) : pts.filter((p) => p < t - 1e-4).at(-1);
+  if (target == null) return;
+  video.pause(); setSpeed(1); seekTo(target);
+  const te = toE(target); if (te < TL.start || te > TL.start + TL.span) { TL.start = te - TL.span * 0.25; clampView(); }
 }
 $("#playBtn").onclick = togglePlay;
 const PLAY_SVG = `<svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z"/></svg>`, PAUSE_SVG = `<svg viewBox="0 0 20 20"><path d="M5 3.5h3.5v13H5zM11.5 3.5H15v13h-3.5z"/></svg>`;
@@ -1305,7 +1325,7 @@ video.addEventListener("play", () => ($("#playBtn").innerHTML = PAUSE_SVG));
 video.addEventListener("pause", () => ($("#playBtn").innerHTML = PLAY_SVG));
 $("#prevCap").onclick = () => jumpCaption(-1); $("#nextCap").onclick = () => jumpCaption(1);
 $("#speed").onclick = () => { const i = SPEEDS.indexOf(video.playbackRate); setSpeed(SPEEDS[(i + 1) % SPEEDS.length]); };
-const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+const clock = (t) => { const n = Math.round(FPS), f = Math.round(t * FPS), s = Math.floor(f / n), m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f % n).padStart(2, "0")}`; }; // mm:ss:ff, like CapCut
 let lastCap = null, lastT = -1, lastTL = "", lastClock = "";
 let tlVersion = 0; const tlChanged = () => tlVersion++; // captions edited: the timeline draws again
 function followCard(cap) {
@@ -1367,8 +1387,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); togglePlay(); return; }
   if (key === "f") { e.preventDefault(); faster(); return; }
   if (key === "p") { e.preventDefault(); toggleFull(); return; }
-  if (e.code === "ArrowLeft") { e.preventDefault(); video.pause(); video.currentTime -= e.shiftKey ? 1 : 1 / 30; return; }
-  if (e.code === "ArrowRight") { e.preventDefault(); video.pause(); video.currentTime += e.shiftKey ? 1 : 1 / 30; return; }
+  if (e.code === "ArrowLeft") { e.preventDefault(); video.pause(); seekTo(fr(video.currentTime) - (e.shiftKey ? 1 : 1 / FPS)); return; }
+  if (e.code === "ArrowRight") { e.preventDefault(); video.pause(); seekTo(fr(video.currentTime) + (e.shiftKey ? 1 : 1 / FPS)); return; }
   if (e.code === "ArrowUp") { e.preventDefault(); jumpCaption(-1); return; }
   if (e.code === "ArrowDown") { e.preventDefault(); jumpCaption(1); return; }
   if (key === "n") { e.preventDefault(); addCaption(); return; }
@@ -1403,7 +1423,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Play / pause", "Starts or stops the video", [["Space"]], "play"],
     ["Play faster", "1.1× → 1.25× → 1.5× → 2×", [["F"]], "play"],
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
-    ["Previous / next caption", "Jumps to its start", [["↑"], ["↓"]], "play"],
+    ["Previous / next edit point", "Where a caption or video piece starts or ends", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
     ["Select several", "Hold shift and click captions", [["⇧", "click"]], "edit"],
     ["Split", "The selected caption, or the video, at the playhead", [["S"]], "edit"],
@@ -1653,6 +1673,7 @@ function openFile(f) {
   DEFAULT = defs.style;
   const cj = await fetch(api("/api/cuts")).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   cuts = Array.isArray(cj) ? cj : cj.cuts || []; vsplits = Array.isArray(cj) ? [] : cj.splits || [];
+  fetch(api("/api/media")).then((r) => r.json()).then((m) => { FPS = m.fps || 30; PEAKS = m.peaks || []; PEAK_RATE = m.rate || 100; tlChanged(); lastClock = ""; }).catch(() => {});
   await loadFonts();
   syncMenu(); renderCards(); renderPresets(); syncSel();
   document.fonts.ready.then(() => { capCache.key = null; renderPresets(); redraw(); });
