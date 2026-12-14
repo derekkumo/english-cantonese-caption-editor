@@ -1441,9 +1441,9 @@ $("#zFit").onclick = () => { TL.start = 0; TL.span = edur(); clampView(); };
 // ---------- playback ----------
 // The speed you pick stays until you change it (also after pausing, clicking the timeline or reopening the app)
 const SPEEDS = [1, 1.1, 1.25, 1.5, 2];
-let speed = SPEEDS.includes(+localStorage.getItem("caption-editor-speed")) ? +localStorage.getItem("caption-editor-speed") : 1;
+let speed = SPEEDS.includes(+localStorage.getItem("caption-editor-speed-v2")) ? +localStorage.getItem("caption-editor-speed-v2") : 1;
 function setSpeed(r) {
-  speed = r; video.playbackRate = r; video.defaultPlaybackRate = r; localStorage.setItem("caption-editor-speed", r);
+  speed = r; video.playbackRate = r; video.defaultPlaybackRate = r; localStorage.setItem("caption-editor-speed-v2", r);
   $("#speedVal").textContent = `${r}×`; $("#speed").classList.toggle("fast", r !== 1);
   document.querySelectorAll("#speedMenu button").forEach((b) => b.classList.toggle("on", +b.dataset.r === r));
 }
