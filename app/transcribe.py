@@ -22,7 +22,7 @@ RAW = next(f for f in sorted((PROJECT / "raw").iterdir()) if f.suffix.lower() in
 SR = 16000
 ADD_EN = "✎ Add the English"
 
-LIMIT_CJK = 16      # a phrase handed to the translator: about this many characters (a Latin letter counts as half);
+LIMIT_CJK = 30      # a phrase handed to Claude: everything said between pauses, up to about this many characters;
                     # the translator splits it into caption-sized parts at natural breaks
 LIMIT_EN = 19       # an English caption line: about 38 letters, in the same units
 PAUSE = 0.45        # a silence this long between words is a natural place to start a new caption
@@ -139,6 +139,8 @@ For every line:
 "sure": false only if the recognition is too garbled to be confident, otherwise true.
 "note": when sure is false, a short hint for the editor (under 12 words, e.g. "Unclear: maybe 'six packs'"), otherwise "".
 Lines given with "en" only were spoken in English: return them as one part, tidied, zh "", sure true.
+"names_and_words" (if given) lists people, pets, brands and words that come up in these videos: prefer them when
+something sounds close (e.g. "Ra" or "rable" heard where a listed name "Rambo" fits).
 Return one entry per input line, same "i" numbers, same order."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
@@ -149,13 +151,15 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["lines"]
 
 
 class NoKey(Exception): pass
+COST = [0.0]
 
 
-def ask(client, lines, context):
+def ask(client, lines, context, words):
     r = client.beta.messages.create(
         model=MODEL, max_tokens=16000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         system=PROMPT, output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": json.dumps({"earlier_lines_for_context": context, "lines": lines}, ensure_ascii=False)}])
+        messages=[{"role": "user", "content": json.dumps({"names_and_words": words, "earlier_lines_for_context": context, "lines": lines}, ensure_ascii=False)}])
+    u = r.usage; COST[0] += (u.input_tokens * 4 + u.output_tokens * 20) / 1e6  # Opus 5.5: $4 / $20 per million tokens
     if r.stop_reason == "refusal": return []
     return json.loads(next(b.text for b in r.content if b.type == "text"))["lines"]
 
@@ -179,11 +183,12 @@ def translate(caps, p0):
     if not key: raise NoKey()
     import anthropic
     client = anthropic.Anthropic(api_key=key, timeout=300)
+    words = os.environ.get("CAPTION_WORDS", "").strip()
     for b in range(0, len(caps), BATCH):
         part = caps[b:b + BATCH]
         lines = [{"i": k, "zh": c["zh"]} if c["zh"] else {"i": k, "en": c["en"]} for k, c in enumerate(part)]
         context = [c["zh"] or c["en"] for c in caps[max(0, b - 8):b]]
-        out = {o["i"]: o for o in ask(client, lines, context)}
+        out = {o["i"]: o for o in ask(client, lines, context, words)}
         for k, c in enumerate(part):
             o = out.get(k) or {}
             parts = [x for x in o.get("parts", []) if x.get("en", "").strip() or x.get("zh", "").strip()]
@@ -197,6 +202,7 @@ def translate(caps, p0):
     caps[:] = [x for c in caps for x in c.pop("_parts")]
     for x in caps: x.pop("_parts", None)
     for i, x in enumerate(caps): x["id"] = i + 1
+    print(f"COST {COST[0]:.3f}", flush=True)
 
 
 def main():

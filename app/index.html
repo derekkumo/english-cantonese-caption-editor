@@ -78,6 +78,8 @@
   #keyBox input { width:100%; box-sizing:border-box; padding:8px 10px; font-size:14px; background:#141518; color:var(--text); border:1px solid #3a3c42; border-radius:6px; }
   #keyBox .keyMsg { min-height:18px; margin:6px 0 10px; font-size:12px; color:var(--dim); }
   #keyBox .keyMsg.bad { color:#ff8a80; }
+  #keyBox .wl { display:block; margin:4px 0 6px; color:var(--text); } #keyBox .wl small { color:var(--dim); }
+  #keyBox textarea { width:100%; box-sizing:border-box; padding:8px 10px; font:inherit; font-size:13px; background:#141518; color:var(--text); border:1px solid #3a3c42; border-radius:6px; resize:vertical; margin-bottom:14px; }
   #keyBox .acts { display:flex; gap:8px; align-items:center; } #keyBox .acts .sp { flex:1; }
   button.danger { background:var(--red); border-color:var(--red); color:#fff; font-weight:600; }
 
@@ -229,7 +231,7 @@
   <input type="file" id="fileIn" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
   <span id="saveState" title="Every change saves by itself a moment after you make it. Nothing to click.">Loading…</span>
   <span class="sp"></span>
-  <button id="keyBtn" title="The Claude key Create captions uses to write the English">🔑 Claude key</button>
+  <button id="keyBtn" title="The Claude key, and names Create captions should listen for">🔑 Claude</button>
   <button id="helpBtn">How to use</button>
   <button id="keysBtn">⌨&#xFE0E; Shortcuts</button>
   <button id="exportBtn" class="primary expBtn" title="Export the finished video, or the captions on their own">Export<svg class="chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
@@ -345,7 +347,7 @@
 <div id="expPop"></div>
 <div class="modal" id="confirm"><div class="mbox"><h3 id="cfTitle"></h3><p id="cfText"></p><div class="acts"><button id="cfNo">Cancel</button><button id="cfYes" class="danger">Remove</button></div></div></div>
 <div class="modal" id="keyBox"><div class="mbox">
-  <h3>Connect Claude</h3>
+  <h3>Claude settings</h3>
   <p>✨ Create captions uses Claude to fix what it heard and write the English. Paste a Claude API key once; it's saved only on this Mac.</p>
   <ol>
     <li>Go to <b>console.anthropic.com</b> and sign in (the account that pays).</li>
@@ -354,7 +356,9 @@
   </ol>
   <input id="keyIn" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
   <div class="keyMsg" id="keyMsg"></div>
-  <div class="acts"><button id="keyRemove" class="small">Remove key</button><span class="sp"></span><button id="keyCancel">Cancel</button><button id="keySave" class="primary">Save key</button></div>
+  <label class="wl" for="wordsIn">Names and words in these videos <small>(optional, helps it hear them right)</small></label>
+  <textarea id="wordsIn" rows="2" placeholder="e.g. Rambo (the dog), ButcherBox, short rib"></textarea>
+  <div class="acts"><button id="keyRemove" class="small">Remove key</button><span class="sp"></span><button id="keyCancel">Cancel</button><button id="keySave" class="primary">Save</button></div>
 </div></div>
 <div id="drop"><div class="zone"><b id="dropTitle">Drop the video to open it</b><span id="dropSub">MP4 or MOV</span><div class="bar"><i></i></div></div></div>
 
@@ -1104,10 +1108,10 @@ let keyThen = null;
 async function openKey(then) {
   keyThen = then || null;
   const k = await (await fetch(api("/api/key"))).json();
-  $("#keyIn").value = ""; $("#keyMsg").className = "keyMsg";
+  $("#keyIn").value = ""; $("#keyMsg").className = "keyMsg"; $("#wordsIn").value = k.words || "";
   $("#keyMsg").textContent = k.set ? `A key ending in …${k.end} is saved. Paste a new one to replace it.` : "";
   $("#keyRemove").style.display = k.set ? "" : "none";
-  $("#keyBox").classList.add("show"); $("#keyIn").focus();
+  $("#keyBox").classList.add("show"); (k.set ? $("#wordsIn") : $("#keyIn")).focus();
 }
 const closeKey = () => { $("#keyBox").classList.remove("show"); keyThen = null; };
 $("#keyBtn").onclick = () => openKey();
@@ -1115,8 +1119,11 @@ $("#keyCancel").onclick = closeKey;
 $("#keyBox").onclick = (e) => { if (e.target.id === "keyBox") closeKey(); };
 $("#keyIn").onkeydown = (e) => { if (e.key === "Enter") $("#keySave").click(); };
 $("#keySave").onclick = async () => {
-  const r = await fetch(api("/api/key"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: $("#keyIn").value }) });
-  if (!r.ok) { $("#keyMsg").className = "keyMsg bad"; $("#keyMsg").textContent = (await r.json()).error; return; }
+  await fetch(api("/api/words"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ words: $("#wordsIn").value }) });
+  if ($("#keyIn").value.trim()) { // a new key pasted; otherwise keep the saved one
+    const r = await fetch(api("/api/key"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: $("#keyIn").value }) });
+    if (!r.ok) { $("#keyMsg").className = "keyMsg bad"; $("#keyMsg").textContent = (await r.json()).error; return; }
+  } else if (!(await (await fetch(api("/api/key"))).json()).set) { $("#keyMsg").className = "keyMsg bad"; $("#keyMsg").textContent = "Paste a key first."; return; }
   const then = keyThen; closeKey(); then && then();
 };
 $("#keyRemove").onclick = async () => { await fetch(api("/api/key"), { method: "DELETE" }); closeKey(); };

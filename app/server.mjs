@@ -33,6 +33,8 @@ const TYPES = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quickti
 const DEFAULT_STYLE = path.join(SETTINGS, "default-style.json");
 // the Claude API key for Create captions: kept only on this Mac, readable by this user only, never sent to the page
 const KEY_FILE = path.join(SETTINGS, "claude-key");
+const WORDS_FILE = path.join(SETTINGS, "names-and-words.txt"); // names Create captions should listen for (Rambo, ButcherBox…)
+const claudeWords = () => (fs.existsSync(WORDS_FILE) ? fs.readFileSync(WORDS_FILE, "utf8").trim() : "");
 const claudeKey = () => (fs.existsSync(KEY_FILE) ? fs.readFileSync(KEY_FILE, "utf8").trim() : "");
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const defaultStyle = () => (fs.existsSync(DEFAULT_STYLE) ? readJSON(DEFAULT_STYLE) : Object.values(PRESETS)[0]);
@@ -87,7 +89,7 @@ function reason(log, code) {
   if (/No module named|ENOENT|No such file or directory: .*(models|runtime)/.test(log)) return "some tools aren't installed: run the installer again";
   const font = /Font not found on this Mac: ([^.\n]+)/.exec(log); if (font) return `the font ${font[1]} isn't on this Mac: pick another font`;
   if (/No space left/.test(log)) return "the disk is full";
-  if (/AuthenticationError|invalid x-api-key/i.test(log)) return "the Claude key isn't working: check it in 🔑 Claude key";
+  if (/AuthenticationError|invalid x-api-key/i.test(log)) return "the Claude key isn't working: check it in 🔑 Claude";
   if (/credit balance is too low/i.test(log)) return "your Claude account is out of credit: add some at console.anthropic.com";
   if (/APIConnectionError|ConnectError|nodename nor servname/i.test(log)) return "couldn't reach Claude: check the internet connection";
   if (/RateLimitError|OverloadedError|overloaded/i.test(log)) return "Claude is busy right now: try again in a minute";
@@ -131,7 +133,8 @@ http.createServer(async (req, res) => {
     }
 
     if (p === "/api/projects") return json(res, 200, listProjects());
-    if (p === "/api/key" && req.method === "GET") { const k = claudeKey(); return json(res, 200, { set: !!k, end: k.slice(-4) }); }
+    if (p === "/api/key" && req.method === "GET") { const k = claudeKey(); return json(res, 200, { set: !!k, end: k.slice(-4), words: claudeWords() }); }
+    if (p === "/api/words" && req.method === "PUT") { fs.writeFileSync(WORDS_FILE, String((await body(req)).words || "").slice(0, 2000)); return json(res, 200, { ok: true }); }
     if (p === "/api/key" && req.method === "PUT") {
       const k = String((await body(req)).key || "").trim();
       if (!/^sk-ant-[\w-]{20,}$/.test(k)) return json(res, 400, { error: "That doesn't look like a Claude API key (it starts with sk-ant-)." });
@@ -181,7 +184,7 @@ http.createServer(async (req, res) => {
       // "captions" = Create captions (transcribe.py: listen with SenseVoice, translate with Qwen); the others export
       const args = kind === "captions" ? [path.join(APP, "transcribe.py"), pr.dir] : [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : [])];
       const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
-      if (kind === "captions") env.ANTHROPIC_API_KEY = claudeKey();
+      if (kind === "captions") { env.ANTHROPIC_API_KEY = claudeKey(); env.CAPTION_WORDS = claudeWords(); }
       const child = spawn(PYTHON, args, { cwd: APP, detached: true, env });
       render.child = child;
       const onData = (d) => { render.log = (render.log + d).slice(-8000); };
