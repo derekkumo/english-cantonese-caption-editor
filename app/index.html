@@ -1246,7 +1246,7 @@ let snapOn = localStorage.getItem("caption-editor-snap") !== "0";
 function nearest(v, pts) { let best = v, bd = 8; for (const q of pts) { const dd = Math.abs(tx(q) - tx(v)); if (dd < bd) { bd = dd; best = q; } } return best; }
 const snapPlayhead = (v) => (snapOn ? nearest(v, [video.currentTime]) : v);
 const snapEdges = (v) => (snapOn ? nearest(v, [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
-const snapTime = (v, skip) => (snapOn ? nearest(v, [video.currentTime, ...caps.filter((c) => c !== skip).flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
+const snapTime = (v, skip, ph = video.currentTime) => (snapOn ? nearest(v, [ph, ...caps.filter((c) => c !== skip).flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
 function setSnap(on) {
   snapOn = on; localStorage.setItem("caption-editor-snap", on ? "1" : "0");
   $("#snapBtn").classList.toggle("on", on); $("#snapTip").textContent = on ? "Snap: on" : "Snap: off";
@@ -1254,25 +1254,35 @@ function setSnap(on) {
 setSnap(snapOn); $("#snapBtn").onclick = () => setSnap(!snapOn);
 function hitBlock(x, y) {
   if (y < BLOCK_Y || y > BLOCK_Y + BLOCK_H) return null;
+  const edges = []; let body = null;
   for (const cap of caps) {
     const x0 = tx(cap.start), x1 = tx(cap.end);
     if (x < x0 - 6 || x > x1 + 6) continue;
-    if (Math.abs(x - x0) <= 6 && x1 - x0 > 10) return { cap, part: "start" };
-    if (Math.abs(x - x1) <= 6 && x1 - x0 > 10) return { cap, part: "end" };
-    if (x >= x0 && x <= x1) return { cap, part: "body" };
+    const z = Math.min(6, (x1 - x0) / 3); // short captions: a smaller grab zone, so the middle still moves them
+    if (x1 - x0 >= 3) {
+      if (Math.abs(x - x0) <= z) edges.push({ cap, part: "start", side: "start", ex: x0 });
+      if (Math.abs(x - x1) <= z) edges.push({ cap, part: "end", side: "end", ex: x1 });
+    }
+    if (!body && x >= x0 && x <= x1) body = { cap, part: "body" };
   }
-  return null;
+  return pickEdge(edges, x, (f) => isSel(f.cap)) || body;
 }
 const onVideoRow = (y) => y >= VID_Y - 2 && y <= VID_Y + VID_H + 4;
 const pieceAt = (t) => pieces().find(([a, b]) => t >= a && t < b) || pieces().at(-1);
 // the edge of a video piece under the pointer (6 px either side), for trimming
 function pieceEdge(x) {
+  const found = [];
   for (const pc of pieces()) {
-    const x0 = tx(pc[0]), x1 = tx(pc[1]); if (x1 - x0 < 12) continue;
-    if (Math.abs(x - x0) <= 6) return { pc, side: "start" };
-    if (Math.abs(x - x1) <= 6) return { pc, side: "end" };
+    const x0 = tx(pc[0]), x1 = tx(pc[1]), z = Math.min(6, (x1 - x0) / 3); if (x1 - x0 < 3) continue; // short clips: a smaller grab zone
+    if (Math.abs(x - x0) <= z) found.push({ pc, side: "start", ex: x0 });
+    if (Math.abs(x - x1) <= z) found.push({ pc, side: "end", ex: x1 });
   }
-  return null;
+  return pickEdge(found, x, (f) => sameClip(f.pc, selClip));
+}
+// several edges under the pointer (two clips touching): the selected clip's, else the clip on the pointer's side of the line
+function pickEdge(found, x, isSelected) {
+  if (found.length < 2) return found[0] || null;
+  return found.find(isSelected) || found.find((f) => (f.side === "start") === (x >= f.ex)) || found[0];
 }
 // Trim one edge of a video piece to source time v, starting from the cuts as they were when the drag began.
 // Trimming in adds the trimmed part to the deleted parts; trimming out brings back video deleted next to it.
@@ -1306,7 +1316,7 @@ tl.addEventListener("pointerdown", (e) => {
     const edge = pieceEdge(p.x);
     if (edge) { // drag a piece's edge: trim it
       newStep(); selectClip(edge.pc);
-      TL.drag = { kind: "vtrim", ...edge, x0: p.x, cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
+      TL.drag = { kind: "vtrim", ...edge, x0: p.x, ph0: video.currentTime, cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
       return;
     }
     const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
@@ -1323,7 +1333,7 @@ tl.addEventListener("pointerdown", (e) => {
   }
   newStep(); select(hit.cap, false);
   const i = caps.indexOf(hit.cap);
-  TL.drag = { kind: hit.part, cap: hit.cap, x0: p.x, s0: hit.cap.start, e0: hit.cap.end,
+  TL.drag = { kind: hit.part, cap: hit.cap, x0: p.x, s0: hit.cap.start, e0: hit.cap.end, ph0: video.currentTime,
               // neighbours limit the drag, but never pull an edge back past where it already is (captions may overlap a little)
               min: Math.min(hit.cap.start, i > 0 ? caps[i - 1].end : 0), max: Math.max(hit.cap.end, i < caps.length - 1 ? caps[i + 1].start : dur()), moved: false };
   if (hit.part === "body") seekTo(xt(p.x));
@@ -1342,7 +1352,7 @@ tl.addEventListener("pointermove", (e) => {
     if (Math.abs(p.x - d.x0) > 2) d.moved = true; if (!d.moved) return;
     const dt = ((p.x - d.x0) / tlW()) * TL.span, edge = d.side === "end" ? d.pc[1] : d.pc[0];
     let v = edge + dt;
-    if (snapOn) { const ph = video.currentTime; if (Math.abs(v - ph) / TL.span * tlW() < 8) v = ph; } // sticks to the playhead
+    if (snapOn && Math.abs(v - d.ph0) / TL.span * tlW() < 8) v = d.ph0; // sticks to where the playhead was
     v = trimTo(d, v);
     selClip = pieces().find(([a, b]) => (d.side === "end" ? Math.abs(b - v) < 1e-3 : Math.abs(a - v) < 1e-3)) || null;
     seekTo(d.side === "end" ? v - 1 / FPS : v); tl.style.cursor = "ew-resize"; return; // shows the frame at the new edge
@@ -1355,7 +1365,7 @@ tl.addEventListener("pointermove", (e) => {
     d.items.forEach(({ c, s0, e0 }) => { c.start = q3(toS(toE(s0) + k)); c.end = q3(c.start + (e0 - s0)); });
     seekTo(d.cap.start); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
   }
-  const snap = (v) => snapTime(v, d.cap);
+  const snap = (v) => snapTime(v, d.cap, d.ph0);
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = q3(Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))));
   if (d.kind === "end") cap.end = q3(Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))));
