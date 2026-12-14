@@ -1169,8 +1169,16 @@ const xe = (x) => TL.start + (x / tlW()) * TL.span;
 const xt = (x) => toS(xe(x));
 function clampView() { TL.span = Math.min(edur(), Math.max(0.5, TL.span)); TL.start = Math.min(Math.max(0, TL.start), edur() - TL.span); }
 function revealOnTimeline(cap) { const s = toE(cap.start), e = toE(cap.end); if (s < TL.start || e > TL.start + TL.span) { TL.start = s - TL.span * 0.25; clampView(); } }
-function niceStep(span, px) { const target = span / (px / 70); for (const s of [1 / FPS, 2 / FPS, 5 / FPS, 10 / FPS, 0.5, 1, 2, 5, 10, 15, 30, 60]) if (s >= target - 1e-9) return s; return 60; }
-const tfmt = (t, step) => step < 1 ? clock(t) : (() => { const r = Math.round(t), m = Math.floor(r / 60); return `${m}:${String(r - m * 60).padStart(2, "0")}`; })();
+// the ruler counts in frames, like CapCut: labels on whole seconds ("0:03") and, zoomed in, frames between them ("10f")
+function rulerSteps(span, px) {
+  const n = Math.round(FPS), pxf = px / (span * FPS);                    // pixels per frame
+  const steps = [1, 2, 3, 5, 6, 10, 12, 15, 20, 30].filter((d) => d < n && n % d === 0)
+    .concat([1, 2, 5, 10, 15, 30, 60, 120, 300, 600].map((k) => k * n)); // a few frames ... whole seconds and minutes
+  const major = steps.find((d) => d * pxf >= 70) || steps.at(-1);
+  const minor = steps.find((d) => d < major && major % d === 0 && d * pxf >= 8 && major / d <= 10) || major; // small ticks on real frames
+  return { n, major, minor };
+}
+const secLabel = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 const sameClip = (p, q) => !!p && !!q && Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
 function drawTimeline() {
   const dpr = devicePixelRatio || 1, w = tlW(), h = tl.clientHeight;
@@ -1179,12 +1187,12 @@ function drawTimeline() {
   const c = tctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const t = video.currentTime;
   // ruler (timeline time)
-  const step = niceStep(TL.span, w), minor = step / 5;
+  const RS = rulerSteps(TL.span, w);
   c.font = "12px ui-monospace, Menlo, monospace"; c.textBaseline = "top";
-  for (let s = Math.floor(TL.start / minor) * minor; s <= TL.start + TL.span; s += minor) {
-    const x = Math.round(((s - TL.start) / TL.span) * w) + 0.5, major = Math.abs(s / step - Math.round(s / step)) < 1e-4;
-    c.strokeStyle = major ? "#7d8089" : "#3d4047"; c.beginPath(); c.moveTo(x, RULER_Y + (major ? 0 : 12)); c.lineTo(x, RULER_Y + RULER_H); c.stroke();
-    if (major) { c.fillStyle = "#c2c4ca"; c.fillText(tfmt(Math.max(0, s), step), x + 3, RULER_Y); }
+  for (let f = Math.max(0, Math.floor((TL.start * FPS) / RS.minor) * RS.minor); f / FPS <= TL.start + TL.span; f += RS.minor) {
+    const x = Math.round(((f / FPS - TL.start) / TL.span) * w) + 0.5, major = f % RS.major === 0, sec = f % RS.n === 0;
+    c.strokeStyle = major ? (sec ? "#7d8089" : "#5a5d65") : "#3d4047"; c.beginPath(); c.moveTo(x, RULER_Y + (major ? (sec ? 0 : 6) : 12)); c.lineTo(x, RULER_Y + RULER_H); c.stroke();
+    if (major) { c.fillStyle = sec ? "#c2c4ca" : "#8a8d96"; c.fillText(sec ? secLabel(f / RS.n) : `${f % RS.n}f`, x + 3, RULER_Y + (sec ? 0 : 3)); }
   }
   // caption track
   const FS = Math.min(16, Math.max(12, Math.round(BLOCK_H / 6))), EN_F = `${FS}px -apple-system, sans-serif`, ZH_F = `${FS}px 'PingFang HK', sans-serif`;
