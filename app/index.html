@@ -179,7 +179,7 @@
 
   /* two rows: under the video, time | play (centred under the video) | speed; on the timeline, tools | zoom */
   #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; width:100%; max-width:1100px; }
-  #transport #tc { justify-self:start; } #transport #speed { justify-self:end; }
+  #transport #tc { justify-self:start; }
   #tlbar { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; max-width:1100px; border-top:1px solid var(--line); padding-top:8px; margin-top:-2px; }
   #transport svg, #tlbar svg { width:16px; height:16px; fill:currentColor; stroke:currentColor; flex:none; }
   #transport svg[fill="none"], #tlbar svg[fill="none"] { fill:none; }
@@ -192,15 +192,15 @@
   .tdiv { width:1px; align-self:stretch; background:#393c43; margin:4px 4px; }
   .tools #toolSel svg path { stroke-width:0; }
   /* CapCut-style icon buttons: the shortcut letter sits small in the corner, the name and key show on hover */
-  #tlbar .ib { position:relative; flex:none; width:32px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+  #tlbar .ib { position:relative; flex:none; width:38px; height:33px; padding:0; display:inline-flex; align-items:center; justify-content:center;
                background:none; border:1px solid transparent; border-radius:6px; color:#c2c4ca; }
   #tlbar .ib:hover { background:#24262b; color:var(--text); }
   #tlbar .ib:active { transform:translateY(1px); }
   #tlbar .ib.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
-  #tlbar .ib > svg { width:17px; height:17px; transform:translate(-2px,-1px); }
+  #tlbar .ib > svg { width:20px; height:20px; transform:translate(-3px,-2px); }
   #toolSplit > svg path { fill:none; } #toolSplit > svg path + path { stroke-width:2; }
-  #zFit > svg { transform:translate(-3px,-1px); }
-  .ib .k { position:absolute; right:3px; bottom:1px; font:600 9px/1 -apple-system, sans-serif; color:#7d8089; pointer-events:none; }
+  #zFit > svg { transform:translate(-4px,-2px); }
+  .ib .k { position:absolute; right:3px; bottom:2px; font:600 10.5px/1 -apple-system, sans-serif; color:#9a9da5; pointer-events:none; }
   #zFit .k { right:2px; letter-spacing:-.5px; }
   .ib.on .k { color:#e6c766; }
   .ib .tip { display:none; position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%); z-index:30; align-items:center; gap:3px;
@@ -220,7 +220,18 @@
   #playBtn { width:40px; height:40px; border-radius:50%; padding:0; display:inline-flex; align-items:center; justify-content:center; background:var(--text); color:#111; border:none; }
   #playBtn:hover { background:#fff; } #playBtn svg { width:17px; height:17px; }
   .playctl button.ic { width:31px; height:31px; } .playctl button.ic svg { width:17px; height:17px; }
-  #speed { font-variant-numeric: tabular-nums; color:var(--accent); font-weight:600; min-width:42px; padding:4px 8px; background:#1d1e22; border:1px solid #393c43; border-radius:6px; font-size:13px; }
+  #speedWrap { position:relative; justify-self:end; }
+  #speed { display:inline-flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums; color:#d6d7dc; font-weight:600; padding:5px 8px 5px 9px; background:#1d1e22; border:1px solid #393c43; border-radius:7px; font-size:13px; }
+  #speed:hover, #speed.open { background:#26282d; border-color:#5a5d66; color:var(--text); }
+  #speed.fast { color:#ffe39a; border-color:#8a7330; background:#3a3220; }
+  #speed svg { width:16px; height:16px; } #speed .chev { width:12px; height:12px; opacity:.7; }
+  #speedMenu { position:absolute; right:0; bottom:calc(100% + 6px); z-index:40; min-width:150px; background:#2c2e34; border:1px solid #4a4d55; border-radius:9px; padding:4px; box-shadow:0 8px 24px #000a; }
+  #speedMenu[hidden] { display:none; }
+  #speedMenu .smHead { font-size:11px; color:#9a9da5; padding:5px 8px 4px; text-transform:uppercase; letter-spacing:.05em; }
+  #speedMenu button { display:flex; width:100%; align-items:center; justify-content:space-between; background:none; border:none; border-radius:6px; padding:6px 8px; font-size:13px; color:#e6e6e9; font-variant-numeric:tabular-nums; }
+  #speedMenu button:hover { background:#3a3c43; }
+  #speedMenu button.on { color:#ffe39a; } #speedMenu button.on::after { content:"✓"; }
+  #speedMenu button small { color:#9a9da5; font-size:11px; margin-left:8px; }
   .zoom { display:flex; align-items:center; gap:2px; }
   #tlWrap { width:100%; max-width:1100px; }
   #tlGrip { flex:none; width:100%; height:12px; margin:-6px 0 -4px; cursor:row-resize; position:relative; touch-action:none; }
@@ -372,7 +383,10 @@
       <button id="playBtn" title="Play / pause (Space)"></button>
       <button class="ic" id="nextCap" title="Next edit point: the start or end of a caption or video piece (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
     </div>
-    <button id="speed" title="Playback speed: click to change, or press F">1×</button>
+    <div id="speedWrap">
+      <button id="speed" aria-haspopup="menu" title="Playback speed (F goes one step faster)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0"/><path d="M10 11.5l3.6-3.8"/><circle cx="10" cy="11.5" r="1.1" fill="currentColor" stroke="none"/></svg><span id="speedVal">1×</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l4-4 4 4"/></svg></button>
+      <div id="speedMenu" role="menu" hidden><div class="smHead">Playback speed</div></div>
+    </div>
   </div>
   <!-- editing the timeline: tools, zoom -->
   <div id="tlbar">
@@ -1080,7 +1094,7 @@ const inBox = (p, b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1
 cv.addEventListener("pointerdown", (e) => {
   const cap = current();
   if (!cap || !inBox(toCanvas(e), captionBox(cap))) { clearSel(); togglePlay(); return; }
-  video.pause(); setSpeed(1); select(cap, false); newStep();
+  video.pause(); select(cap, false); newStep();
   const own = hasOwn(cap); // a caption with its own spot always moves alone
   const pos = own ? { x: cap.override?.x ?? style.position.x, y: cap.override?.y ?? style.position.y } : { ...style.position };
   drag = { cap, own, start: toCanvas(e), pos }; cv.classList.add("dragging"); try { cv.setPointerCapture(e.pointerId); } catch {}
@@ -1254,7 +1268,7 @@ function selectClip(pc) {
 const tlPos = (e) => { const r = tl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 const seekTo = (t) => { video.currentTime = Math.min(fr(dur() - 1 / FPS), Math.max(0, fr(t))) + 0.0005; }; // on a frame (a hair past it, so that frame shows)
 tl.addEventListener("pointerdown", (e) => {
-  const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause(); setSpeed(1);
+  const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause();
   if (tool === "hand") { TL.drag = { kind: "pan", x0: p.x, start0: TL.start, moved: false }; tl.style.cursor = "grabbing"; return; }
   if (onVideoRow(p.y)) {
     if (tool === "blade") { splitVideo(fr(snapPlayhead(xt(p.x)))); return; }
@@ -1322,10 +1336,22 @@ $("#zIn").onclick = () => zoom(1 / 1.6); $("#zOut").onclick = () => zoom(1.6);
 $("#zFit").onclick = () => { TL.start = 0; TL.span = edur(); clampView(); };
 
 // ---------- playback ----------
-const SPEEDS = [1, 1.1, 1.25, 1.5, 2]; // 2× is the fastest
-function setSpeed(r) { video.playbackRate = r; $("#speed").textContent = `${r}×`; }
-function togglePlay() { if (video.paused) { setSpeed(1); video.play(); } else { video.pause(); setSpeed(1); } }
-function faster() { const i = SPEEDS.indexOf(video.playbackRate); setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]); if (video.paused) video.play(); }
+// The speed you pick stays until you change it (also after pausing, clicking the timeline or reopening the app)
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+let speed = SPEEDS.includes(+localStorage.getItem("caption-editor-speed")) ? +localStorage.getItem("caption-editor-speed") : 1;
+function setSpeed(r) {
+  speed = r; video.playbackRate = r; video.defaultPlaybackRate = r; localStorage.setItem("caption-editor-speed", r);
+  $("#speedVal").textContent = `${r}×`; $("#speed").classList.toggle("fast", r !== 1);
+  document.querySelectorAll("#speedMenu button").forEach((b) => b.classList.toggle("on", +b.dataset.r === r));
+}
+function togglePlay() { if (video.paused) { video.playbackRate = speed; video.play(); } else video.pause(); }
+function faster() { setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]); flash(`Playback speed ${speed}×`); }
+const closeSpeed = () => { $("#speedMenu").hidden = true; $("#speed").classList.remove("open"); };
+SPEEDS.forEach((r) => { const b = document.createElement("button"); b.dataset.r = r; b.setAttribute("role", "menuitemradio");
+  b.innerHTML = `<span>${r}×${r === 1 ? "<small>Normal</small>" : ""}</span>`; b.onclick = () => { setSpeed(r); closeSpeed(); }; $("#speedMenu").append(b); });
+$("#speed").onclick = (e) => { e.stopPropagation(); const m = $("#speedMenu"); m.hidden = !m.hidden; $("#speed").classList.toggle("open", !m.hidden); };
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#speedWrap")) closeSpeed(); });
+setSpeed(speed);
 // ↑ / ↓: the previous / next edit point: where any caption or piece of video starts or ends, on the exact frame
 function editPoints() {
   const pts = [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()].map(fr);
@@ -1335,7 +1361,7 @@ function jumpCaption(dir) {
   const t = fr(video.currentTime), pts = editPoints();
   const target = dir > 0 ? pts.find((p) => p > t + 1e-4) : pts.filter((p) => p < t - 1e-4).at(-1);
   if (target == null) return;
-  video.pause(); setSpeed(1); seekTo(target);
+  video.pause(); seekTo(target);
   const te = toE(target); if (te < TL.start || te > TL.start + TL.span) { TL.start = te - TL.span * 0.25; clampView(); }
 }
 $("#playBtn").onclick = togglePlay;
@@ -1344,7 +1370,6 @@ $("#playBtn").innerHTML = PLAY_SVG;
 video.addEventListener("play", () => ($("#playBtn").innerHTML = PAUSE_SVG));
 video.addEventListener("pause", () => ($("#playBtn").innerHTML = PLAY_SVG));
 $("#prevCap").onclick = () => jumpCaption(-1); $("#nextCap").onclick = () => jumpCaption(1);
-$("#speed").onclick = () => { const i = SPEEDS.indexOf(video.playbackRate); setSpeed(SPEEDS[(i + 1) % SPEEDS.length]); };
 const clock = (t) => { const n = Math.round(FPS), f = Math.round(t * FPS), s = Math.floor(f / n), m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f % n).padStart(2, "0")}`; }; // mm:ss:ff, like CapCut
 let lastCap = null, lastT = -1, lastTL = "", lastClock = "";
 let tlVersion = 0; const tlChanged = () => tlVersion++; // captions edited: the timeline draws again
@@ -1444,7 +1469,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
   // [what it does, detail, keys to press together (each a list), group, short label for the key picture]
   const K = [
     ["Play / pause", "Starts or stops the video", [["Space"]], "play"],
-    ["Play faster", "1.1× → 1.25× → 1.5× → 2×", [["F"]], "play"],
+    ["Playback speed", "One step faster each press; after 2× it goes back to 0.5×", [["F"]], "play"],
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
     ["Previous / next edit point", "Where a caption or video piece starts or ends", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
@@ -1459,7 +1484,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Snap on / off", "Edges stick to the playhead and each other", [["M"]], "edit"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { "⇧": "", S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { "⇧": "", S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
