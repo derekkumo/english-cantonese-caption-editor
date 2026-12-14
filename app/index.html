@@ -44,7 +44,7 @@
   #welcome b { color:var(--text); font-size:17px; }
   body.empty #welcome { display:flex; }
   /* before any video is open: only the way in is shown, no half-empty controls */
-  body.empty .boardHead, body.empty #transport, body.empty #tlWrap, body.empty #selbar, body.empty #center > .toolbar { visibility:hidden; }
+  body.empty .boardHead, body.empty #transport, body.empty #tlbar, body.empty #tlWrap, body.empty #selbar, body.empty #center > .toolbar { visibility:hidden; }
   body.empty #menu > * { display:none; }
   body.empty #menu::before { content:"The caption style settings appear here once a video is open."; display:block; padding:24px 18px; color:var(--dim); font-size:13px; line-height:1.5; }
   .emptyBoard { color:var(--dim); text-align:center; padding:28px 16px; line-height:1.6; }
@@ -161,21 +161,18 @@
   #fsHint { display:none; position:absolute; top:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.6); color:#fff; padding:4px 10px; border-radius:6px; font-size:12px; pointer-events:none; transition:opacity .6s; }
   #stage:fullscreen #fsHint { display:block; }
 
-  /* above the timeline: tools on the left, playback in the middle, zoom on the right */
-  #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:4px; width:100%; max-width:760px; }
-  #transport svg { width:16px; height:16px; fill:currentColor; stroke:currentColor; flex:none; }
-  #transport svg[fill="none"] { fill:none; }
+  /* two rows: under the video, time | play (centred under the video) | speed; on the timeline, tools | zoom */
+  #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; width:100%; max-width:760px; }
+  #transport #tc { justify-self:start; } #transport #speed { justify-self:end; }
+  #tlbar { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; max-width:760px; border-top:1px solid var(--line); padding-top:8px; margin-top:-2px; }
+  #transport svg, #tlbar svg { width:16px; height:16px; fill:currentColor; stroke:currentColor; flex:none; }
+  #transport svg[fill="none"], #tlbar svg[fill="none"] { fill:none; }
   header .hbtn { display:inline-flex; align-items:center; gap:6px; }
   header .hbtn svg { width:16px; height:16px; stroke:currentColor; flex:none; }
-  /* narrow windows: drop the tool names (icon + key stay), then the clip length, so nothing overlaps */
-  #transport { container-type:inline-size; }
-  @container (max-width: 700px) { .tools .tname { display:none; } }
-  @container (max-width: 580px) { #tc .dur { display:none; } .zoom button.ic { width:26px; } }
   #zFit, header button, #saveState { white-space:nowrap; }
   #saveState { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .leftctl { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; }
   .tools { display:inline-flex; background:#0e0f11; border:1px solid #393c43; border-radius:8px; padding:2px; gap:2px; }
-  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:3px 5px 3px 6px; font-size:12.5px; color:#c2c4ca; }
+  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:4px 8px 4px 8px; font-size:13px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
   .tools .tool svg path { stroke-width:0; } .tools #toolBlade svg path { stroke-width:1.6; } .tools #toolBlade svg path + path { stroke-width:2; }
@@ -183,16 +180,15 @@
   .kc { display:inline-flex; align-items:center; justify-content:center; min-width:17px; height:17px; box-sizing:border-box; padding:0 4px; margin-left:2px;
         background:#2c2e34; border:1px solid #4a4d55; border-bottom-width:2px; border-radius:4px; font:600 10px -apple-system, sans-serif; color:#d6d7dc; margin-left:1px; }
   .tools .tool.on .kc { background:#4a3f17; border-color:#a88a35; color:#ffe39a; }
-  .playctl { display:flex; align-items:center; gap:6px; }
-  #tc { font-variant-numeric: tabular-nums; font-family:ui-monospace, Menlo, monospace; font-size:11px; color:var(--text); white-space:nowrap; padding-right:10px; }
+  .playctl { display:flex; align-items:center; gap:10px; }
+  #tc { font-variant-numeric: tabular-nums; font-family:ui-monospace, Menlo, monospace; font-size:13px; color:var(--text); white-space:nowrap; }
   #tc .dur { color:var(--dim); }
   button.ic { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; background:none; border:1px solid transparent; color:#c2c4ca; }
   button.ic:hover { background:#24262b; color:var(--text); }
   #playBtn { width:36px; height:36px; border-radius:50%; padding:0; display:inline-flex; align-items:center; justify-content:center; background:var(--text); color:#111; border:none; }
   #playBtn:hover { background:#fff; } #playBtn svg { width:16px; height:16px; }
   #speed { font-variant-numeric: tabular-nums; color:var(--accent); font-weight:600; min-width:40px; padding:3px 6px; background:#1d1e22; border:1px solid #393c43; border-radius:6px; font-size:12px; }
-  .zoom { display:flex; align-items:center; gap:2px; }
-  .zoom .sep { flex:1; }
+  .zoom { display:flex; align-items:center; gap:4px; }
   .zoom button.ic { width:32px; height:32px; } .zoom button.ic svg { width:21px; height:21px; }
   #tlWrap { width:100%; max-width:760px; }
   #timeline { width:100%; height:96px; display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; touch-action:none; }
@@ -323,24 +319,25 @@
       <div id="fsHint">Space play / pause · Esc to leave full screen</div>
     </div>
   </div>
+  <!-- watching the video: time, play, speed -->
   <div id="transport">
-    <div class="leftctl">
-      <div class="tools" role="radiogroup" aria-label="Timeline tool">
-        <button class="tool on" id="toolSel" title="Select: click a caption to select it, drag to move or trim it"><svg viewBox="0 0 20 20"><path d="M5 2.5v13.2l3.4-3.3 2.4 5.3 2.3-1-2.4-5.2h4.8z"/></svg><span class="tname">Select</span><span class="kc">A</span></button>
-        <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
-      </div>
-      <span id="tc">0:00.00 <span class="dur">/ 0:00.00</span></span>
-    </div>
+    <span id="tc">0:00.00 <span class="dur">/ 0:00.00</span></span>
     <div class="playctl">
       <button class="ic" id="prevCap" title="Previous caption (↑)"><svg viewBox="0 0 20 20"><path d="M5 4h2v12H5zM16 4v12L8 10z"/></svg></button>
       <button id="playBtn" title="Play / pause (Space)"></button>
       <button class="ic" id="nextCap" title="Next caption (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
     </div>
+    <button id="speed" title="Playback speed: click to change, or press F">1×</button>
+  </div>
+  <!-- editing the timeline: tools, zoom -->
+  <div id="tlbar">
+    <div class="tools" role="radiogroup" aria-label="Timeline tool">
+      <button class="tool on" id="toolSel" title="Select: click a caption to select it, drag to move or trim it"><svg viewBox="0 0 20 20"><path d="M5 2.5v13.2l3.4-3.3 2.4 5.3 2.3-1-2.4-5.2h4.8z"/></svg><span class="tname">Select</span><span class="kc">A</span></button>
+      <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
+    </div>
     <div class="zoom">
-      <button id="speed" title="Playback speed: click to change, or press F">1×</button>
-      <span class="sep"></span>
-      <button class="ic" id="zOut" title="Zoom out (−)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
-      <button class="ic" id="zIn" title="Zoom in (+)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M8.5 5.5v6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
+      <button class="ic" id="zOut" title="Zoom out (⌘ −)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
+      <button class="ic" id="zIn" title="Zoom in (⌘ +)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M8.5 5.5v6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
       <button class="small" id="zFit" title="Zoom out to see the whole video on the timeline">Whole video</button>
     </div>
   </div>
@@ -435,7 +432,7 @@
   </div>
   <div class="keyMsg" id="keyMsg"></div>
   <div class="sect">Names it should know <small>optional</small></div>
-  <p class="hint">People, pets or places that come up often, so Create captions spells them right.</p>
+  <p class="hint">Names that come up often, so they're spelled right.</p>
   <textarea id="wordsIn" rows="2" placeholder="e.g. Rambo (the dog), Anny"></textarea>
   <div class="acts"><span class="sp"></span><button id="keyCancel">Cancel</button><button id="keySave" class="primary">Save</button></div>
 </div></div>
@@ -1159,6 +1156,9 @@ document.addEventListener("keydown", (e) => {
   const meta = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
   if (meta && key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (meta && key === "y") { e.preventDefault(); redo(); return; }
+  // ⌘+ / ⌘− zoom the timeline (not the page), around the playhead, like the magnifier buttons
+  if (meta && (e.code === "Equal" || e.code === "NumpadAdd")) { e.preventDefault(); if (!document.body.classList.contains("empty")) zoom(1 / 1.6); return; }
+  if (meta && (e.code === "Minus" || e.code === "NumpadSubtract")) { e.preventDefault(); if (!document.body.classList.contains("empty")) zoom(1.6); return; }
   if (meta && key === "s") { e.preventDefault(); newStep(); saveNow(); flash(SAVED); return; }
   if (e.key === "Escape") {
     if ($("#confirm").classList.contains("show")) { closeConfirm(); return; }
@@ -1217,8 +1217,10 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Blade", "Click a caption to cut it in two", [["B"]], "edit"],
     ["Delete", "The selected caption", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
+    ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
   ];
-  const ON = { Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "Undo", "←": "", "→": "", "↑": "", "↓": "" };
+  const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
+  const ON = { Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
@@ -1232,7 +1234,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
   const bottom = `<div class="r">${key("fn", 1)}${key("ctrl", 1)}${key("opt", 1)}${key("⌘", 1.3)}${key("Space", 5.6)}${key("⌘ ", 1.3)}${key("opt ", 1)}${arrows}</div>`;
   const kb = `<div class="kb">${ROWS.map(([r]) => `<div class="r">${r.map(([k, w]) => key(k, w)).join("")}</div>`).join("")}${bottom}</div>`;
   const list = `<div class="klist">${K.map(([what, sub, combos], i) => `<div class="krow" data-i="${i}"><div class="what">${what}${sub ? `<small>${sub}</small>` : ""}</div>`
-    + `<div class="combo">${combos.map((c) => c.map((k) => `<span class="cap">${k}</span>`).join("+")).join('<span class="or">or</span>')}</div></div>`).join("")}</div>`;
+    + `<div class="combo">${combos.map((c) => c.map((k) => `<span class="cap">${SHOW[k] || k}</span>`).join("")).join('<span class="or">or</span>')}</div></div>`).join("")}</div>`;
   $("#keyList").innerHTML = kb + list;
   // point at a row to light its keys, or at a key to light its row
   const hot = (keys, rows) => {
