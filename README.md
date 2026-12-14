@@ -69,7 +69,7 @@ splits it into captions and writes the English. That needs a Claude API key, fro
 1. Sign in at [console.anthropic.com](https://console.anthropic.com), add some credit under **Billing**, and
    (recommended) set a monthly spend limit.
 2. Under **API keys**, click **Create key** and copy it.
-3. In the editor, click **🔑 Claude key** and paste it. It's saved only on this Mac, in `~/Caption Editor/.settings`.
+3. In the editor, click **⚙ Settings** and paste it. It's saved only on this Mac, in `~/Caption Editor/.settings`.
 
 Each video costs a few cents. Everything else in the editor works without a key.
 

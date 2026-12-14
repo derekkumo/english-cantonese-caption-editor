@@ -89,7 +89,7 @@ function reason(log, code) {
   if (/No module named|ENOENT|No such file or directory: .*(models|runtime)/.test(log)) return "some tools aren't installed: run the installer again";
   const font = /Font not found on this Mac: ([^.\n]+)/.exec(log); if (font) return `the font ${font[1]} isn't on this Mac: pick another font`;
   if (/No space left/.test(log)) return "the disk is full";
-  if (/AuthenticationError|invalid x-api-key/i.test(log)) return "the Claude key isn't working: check it in 🔑 Claude";
+  if (/AuthenticationError|invalid x-api-key/i.test(log)) return "the Claude key isn't working: check it in Settings";
   if (/credit balance is too low/i.test(log)) return "your Claude account is out of credit: add some at console.anthropic.com";
   if (/APIConnectionError|ConnectError|nodename nor servname/i.test(log)) return "couldn't reach Claude: check the internet connection";
   if (/RateLimitError|OverloadedError|overloaded/i.test(log)) return "Claude is busy right now: try again in a minute";
