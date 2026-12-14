@@ -6,6 +6,7 @@
 <style>
   :root { color-scheme: dark; --bg:#111214; --panel:#1a1b1e; --panel2:#202126; --line:#2a2c31; --text:#e8e8ea; --dim:#b3b5bc; --accent:#ffcc4d; --warn:#ff9f43; --red:#ff5a5f; }
   * { box-sizing: border-box; }
+  html, body { overscroll-behavior:none; }
   body { min-width:1180px; margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; height:100vh; display:grid; grid-template-columns: var(--boardW, 360px) minmax(0, 1fr) minmax(250px, 320px); grid-template-rows: 48px minmax(0, 1fr); overflow:hidden; }
   button { background:#2a2c31; color:var(--text); border:1px solid #393c43; border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
   button:hover { background:#33363d; }
@@ -1061,7 +1062,7 @@ function markPreset() {
 // ---------- this caption only / selection bar ----------
 function syncSel() {
   const bar = $("#selbar"); bar.classList.toggle("none", !selected);
-  if (selClip) { $("#selLabel").innerHTML = `<b>Video selected</b><span class="hintx"> · D deletes this part · S splits it</span>`; $("#selLabel").title = ""; }
+  if (selClip) { $("#selLabel").innerHTML = `<b>Video selected</b><span class="hintx"> · drag its edges to trim · D deletes it</span>`; $("#selLabel").title = ""; }
   else if (!selected) { $("#selLabel").textContent = "Click a caption or the video to select it"; $("#selLabel").title = ""; }
   else if (multi.size > 1) { $("#selLabel").innerHTML = `<b>${multi.size} captions selected</b><span class="hintx"> · drag one to move them together</span>`; $("#selLabel").title = ""; }
   else {
@@ -1264,6 +1265,34 @@ function hitBlock(x, y) {
 }
 const onVideoRow = (y) => y >= VID_Y - 2 && y <= VID_Y + VID_H + 4;
 const pieceAt = (t) => pieces().find(([a, b]) => t >= a && t < b) || pieces().at(-1);
+// the edge of a video piece under the pointer (6 px either side), for trimming
+function pieceEdge(x) {
+  for (const pc of pieces()) {
+    const x0 = tx(pc[0]), x1 = tx(pc[1]); if (x1 - x0 < 12) continue;
+    if (Math.abs(x - x0) <= 6) return { pc, side: "start" };
+    if (Math.abs(x - x1) <= 6) return { pc, side: "end" };
+  }
+  return null;
+}
+// Trim one edge of a video piece to source time v, starting from the cuts as they were when the drag began.
+// Trimming in adds the trimmed part to the deleted parts; trimming out brings back video deleted next to it.
+// Either way everything after it moves up or along, so there's never an empty gap.
+function trimTo(d, v) {
+  const [a, b] = d.pc, MINP = 2 / FPS; let c = d.cuts0.map((x) => [...x]);
+  if (d.side === "end") {
+    const after = c.find(([x]) => Math.abs(x - b) < 1e-3);             // deleted video right after this piece
+    v = Math.min(after ? after[1] : b, Math.max(a + MINP, q3(v))); // on a frame, but all the way to the limit
+    if (v < b) c.push([v, b]); else if (after) after[0] = v;
+  } else {
+    const before = c.find(([, y]) => Math.abs(y - a) < 1e-3);           // deleted video right before this piece
+    v = Math.max(before ? before[0] : a, Math.min(b - MINP, q3(v)));
+    if (v > a) c.push([a, v]); else if (before) before[1] = v;
+  }
+  cuts = c.filter(([x, y]) => y - x > 1e-3); normCuts();
+  vsplits = d.splits0.filter((t) => !cuts.some(([x, y]) => t > x + 1e-3 && t < y - 1e-3));
+  d.v = v; tlChanged();
+  return v;
+}
 function selectClip(pc) {
   selected = null; multi.clear(); selClip = pc; paintSel(); syncSel(); redraw();
 }
@@ -1274,6 +1303,12 @@ tl.addEventListener("pointerdown", (e) => {
   if (tool === "hand") { TL.drag = { kind: "pan", x0: p.x, start0: TL.start, moved: false }; tl.style.cursor = "grabbing"; return; }
   if (onVideoRow(p.y)) {
     if (tool === "blade") { splitVideo(fr(snapPlayhead(xt(p.x)))); return; }
+    const edge = pieceEdge(p.x);
+    if (edge) { // drag a piece's edge: trim it
+      newStep(); selectClip(edge.pc);
+      TL.drag = { kind: "vtrim", ...edge, x0: p.x, cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
+      return;
+    }
     const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
   }
   const hit = hitBlock(p.x, p.y);
@@ -1297,12 +1332,21 @@ tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
   const d = TL.drag;
   if (!d) {
-    const vid = onVideoRow(p.y), hit = vid ? null : hitBlock(p.x, p.y);
-    tl.style.cursor = tool === "hand" ? "grab" : tool === "blade" ? CUR_BLADE : hit && hit.part !== "body" ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
+    const vid = onVideoRow(p.y), hit = vid ? null : hitBlock(p.x, p.y), vEdge = vid && tool === "select" && pieceEdge(p.x);
+    tl.style.cursor = tool === "hand" ? "grab" : tool === "blade" ? CUR_BLADE : (hit && hit.part !== "body") || vEdge ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
     TL.bladeHit = tool === "blade" && (vid ? "video" : hit ? "caption" : false); return;
   }
   if (d.kind === "pan") { if (Math.abs(p.x - d.x0) > 3) d.moved = true; TL.start = d.start0 - ((p.x - d.x0) / tlW()) * TL.span; clampView(); return; }
   if (d.kind === "scrub") { seekTo(snapEdges(xt(p.x))); return; }
+  if (d.kind === "vtrim") {
+    if (Math.abs(p.x - d.x0) > 2) d.moved = true; if (!d.moved) return;
+    const dt = ((p.x - d.x0) / tlW()) * TL.span, edge = d.side === "end" ? d.pc[1] : d.pc[0];
+    let v = edge + dt;
+    if (snapOn) { const ph = video.currentTime; if (Math.abs(v - ph) / TL.span * tlW() < 8) v = ph; } // sticks to the playhead
+    v = trimTo(d, v);
+    selClip = pieces().find(([a, b]) => (d.side === "end" ? Math.abs(b - v) < 1e-3 : Math.abs(a - v) < 1e-3)) || null;
+    seekTo(d.side === "end" ? v - 1 / FPS : v); tl.style.cursor = "ew-resize"; return; // shows the frame at the new edge
+  }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true; // in timeline time
   if (!d.moved) return;
   const move = (v) => toS(toE(v) + dt);
@@ -1322,6 +1366,16 @@ tl.addEventListener("pointermove", (e) => {
 });
 tl.addEventListener("pointerup", (e) => {
   const d = TL.drag; TL.drag = null;
+  if (d?.kind === "vtrim") {
+    if (!d.moved) { seekTo(xt(tlPos(e).x)); return; }
+    // captions that were only on the part just trimmed away go with it (like D on a piece)
+    const gone = (c) => cuts.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01) && !d.cuts0.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01);
+    const n = caps.filter(gone).length; if (n) { caps = caps.filter((c) => !gone(c)); if (selected && !caps.includes(selected)) selected = null; multi.clear(); renumber(); }
+    saveSoon(); makeThumbs(); syncSel();
+    const was = d.side === "end" ? d.pc[1] : d.pc[0], moved = d.v - was;
+    flash(`${Math.abs(moved) < 1e-3 ? "No change" : (d.side === "end") === (moved < 0) ? `Trimmed ${Math.abs(moved).toFixed(2)} s off the video` : `Brought back ${Math.abs(moved).toFixed(2)} s of video`}${n ? ` and ${n} caption${n > 1 ? "s" : ""} on it` : ""} · ⌘Z undoes`);
+    return;
+  }
   if (d?.kind === "pan") { tl.style.cursor = "grab"; if (!d.moved) seekTo(xt(tlPos(e).x)); return; } // a click without a drag still moves the playhead
   if (d?.kind === "group" && d.moved) { renumber(); makeThumbs(); syncSel(); flash(`Moved ${d.items.length} captions · ⌘Z puts them back`); return; }
   if (d?.moved) { const el = d.cap._el; if (el) { el.querySelector(".st").value = fmt(d.cap.start); el.querySelector(".en_t").value = fmt(d.cap.end); } makeThumbs(); flash(`#${d.cap.id}: ${fmt(d.cap.start)} → ${fmt(d.cap.end)} s`); }
@@ -1409,6 +1463,17 @@ function tick() {
   lastCap = cap; requestAnimationFrame(tick);
 }
 
+// ---------- a sideways two-finger swipe scrolls things; it never goes back a page ----------
+document.addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  for (let el = e.target; el && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return; // it can scroll sideways itself
+  }
+  e.preventDefault();
+}, { passive: false });
+history.pushState({ stay: 1 }, "", location.href); // and if the browser still tries to go back, stay on the editor
+addEventListener("popstate", () => history.pushState({ stay: 1 }, "", location.href));
+
 // ---------- keys ----------
 document.addEventListener("keydown", (e) => {
   if (dd) {
@@ -1488,7 +1553,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Split", "At the playhead: what's selected, or both tracks", [["S"]], "edit"],
     ["Blade", "Click a caption to cut it in two", [["B"]], "edit"],
     ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
-    ["Delete", "Whatever is selected: captions or a piece of video", [["D"], ["⌫"]], "edit"],
+    ["Delete", "Whatever is selected: captions or a piece of video (drag a piece's edges to trim it instead)", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
     ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
     ["Show the whole video", "Zoom out to fit it all", [["⇧", "Z"]], "play"],

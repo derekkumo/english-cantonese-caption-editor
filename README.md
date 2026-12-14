@@ -33,6 +33,8 @@ To **update**, paste the same line again. Your videos, captions and saved look a
     The words are shared out, so check both halves.
   - **D** deletes what's selected. Said something twice? Split the video before and after it, click that piece
     and press **D**: it's taken out of the export and the timeline closes up.
+  - Drag either edge of a piece of video to trim it (or drag it back out to bring the video back); the timeline
+    closes up, so there's never a gap.
   - **M** snapping on/off, **⇧Z** shows the whole video, ⌘+ / ⌘− zoom.
 - Moving around: **Space** play, **↑ / ↓** previous/next edit point, **← / →** one frame (with ⇧: one second).
   The speed button next to the player (or **F**) plays at 1× to 2×, and stays at what you pick.
