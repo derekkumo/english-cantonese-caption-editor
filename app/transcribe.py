@@ -2,32 +2,31 @@
 
 1. Listen: SenseVoice (via sherpa-onnx) writes down the speech with timings and tells Cantonese from English; it writes
    Cantonese the way it's spoken (咩、嚟、㗎), unlike Whisper. Silero VAD finds where people talk. Traditional (HK) text.
-2. Translate: Qwen3 4B, run by llama.cpp on this Mac, writes the English for each Cantonese line and fixes obvious
-   mishearings, using the lines around it for context. Lines it isn't sure of get a "⚠" note to double-check.
+2. Translate: Claude (with the API key saved in the editor) corrects mishearings, splits the lines into captions and
+   writes the English. Only the text is sent, never the video. Lines it isn't sure of get a "⚠" note to double-check.
   - spoken in English   → English caption only
   - spoken in Cantonese → English on top, Cantonese below
-If the translator can't run, the Cantonese lines keep a "✎ Add the English" note instead.
+Without a key, the Cantonese lines keep a "✎ Add the English" note instead.
 
 Usage: python transcribe.py "<video folder>"   → writes <video folder>/.editor/transcript.json (a captions list)
 Progress lines "PROGRESS 0.42" go to stdout.
 """
-import json, re, socket, subprocess, sys, time, urllib.request
+import json, os, re, subprocess, sys
 from pathlib import Path
 import numpy as np, sherpa_onnx, opencc
 
 APP = Path(__file__).resolve().parent
 MODELS = APP / "runtime/models"
-LLAMA = APP / "runtime/llama/llama-server"
-QWEN = APP / "runtime/qwen/qwen.gguf"
 PROJECT = Path(sys.argv[1]).resolve()
 RAW = next(f for f in sorted((PROJECT / "raw").iterdir()) if f.suffix.lower() in (".mp4", ".mov", ".m4v") and not f.name.startswith("."))
 SR = 16000
 ADD_EN = "✎ Add the English"
 
-LIMIT_CJK = 14      # a Chinese caption line: about this many characters (a Latin letter counts as half)
+LIMIT_CJK = 16      # a phrase handed to the translator: about this many characters (a Latin letter counts as half);
+                    # the translator splits it into caption-sized parts at natural breaks
 LIMIT_EN = 19       # an English caption line: about 38 letters, in the same units
 PAUSE = 0.45        # a silence this long between words is a natural place to start a new caption
-JOIN_GAP = 0.9      # short bits closer than this are joined into one caption, if they fit
+JOIN_GAP = 0.6      # short bits closer than this are joined into one phrase, if they fit
 FILLERS = {"誒", "呃", "嗯", "欸"}
 PUNCT = set("，。？！、,.?!；;：:")
 # simplified→HK conversion picks the wrong character for some everyday Cantonese words
@@ -117,70 +116,87 @@ def chunks(tokens, times, seg_end):
     return [(p[0][1], p[-1][2], text_of(p)) for p in out]
 
 
-# ---------- step 2: translate with Qwen ----------
-PROMPT = """You make bilingual captions for a short family video. People speak Cantonese, sometimes mixing in English words.
-Each line below was written down by speech recognition, which sometimes mishears words.
-For every line with "zh" text:
-- "zh": the line as natural spoken Cantonese in Traditional Chinese characters (keep 嘅、咩、嚟、㗎、啲、佢 etc.).
-  Fix only clear mishearings; keep English words the speaker used (e.g. box, short rib, ground beef). Remove filler sounds like 誒.
-- "en": a natural, faithful English translation of that line, short enough for a caption. Use the neighbouring lines for context.
-- "sure": false if the recognition looks garbled or you had to guess, otherwise true.
-- "note": when sure is false, a few words on what to check (e.g. "heard as 嚟家, maybe 而家 'now'"), otherwise "".
-For lines that are already English ("en" given, no "zh"), copy them unchanged with sure true.
-Return a JSON object {"lines": [...]} with one entry per input line, same "i" numbers, same order."""
+# ---------- step 2: correct, split and translate with Claude ----------
+MODEL = "claude-opus-5-5"
+BATCH = 40  # lines per request; longer videos are done in several requests, each with the lines before it as context
 
-SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": {"type": "object", "properties": {
-    "i": {"type": "integer"}, "zh": {"type": "string"}, "en": {"type": "string"}, "sure": {"type": "boolean"}, "note": {"type": "string"}},
-    "required": ["i", "zh", "en", "sure", "note"]}}}, "required": ["lines"]}
+PROMPT = """You make bilingual captions for a short family video for Instagram. People speak Cantonese (Hong Kong),
+often mixing in English words, and sometimes speak English.
+Each line below was written down by speech recognition (SenseVoice), which often mishears words, especially English
+words inside Cantonese and short words between pauses. Read the whole set first to understand what is going on.
+
+For every line:
+1. Correct it: write what was most likely really said, as natural spoken Cantonese in Traditional Chinese characters
+   (keep 嘅、咩、嚟、㗎、啲、佢、喺、唔 etc.; never turn it into formal written Chinese). Fix mishearings using the
+   context (e.g. "咩北 box" in a video about a ButcherBox delivery is "咩 box"). Keep English words the speaker used,
+   spelled properly (ButcherBox, short rib, ground beef). Drop filler sounds (誒、呃) and stutters (我我我 → 我).
+   If a part was really said in English (e.g. counting "1, 2, 3"), give that part in English with zh "".
+2. Split it into "parts", one per on-screen caption: each part at most about 8 Chinese characters (or about 6 English
+   words), cut only at natural phrase breaks, never inside a word. Don't make parts of just one or two characters:
+   join those to a neighbour. A short line is one part.
+3. For each part, "zh" is its Cantonese and "en" a natural, faithful English translation, short and readable,
+   the way a good subtitler would write it (not word-for-word).
+"sure": false only if the recognition is too garbled to be confident, otherwise true.
+"note": when sure is false, a short hint for the editor (under 12 words, e.g. "Unclear: maybe 'six packs'"), otherwise "".
+Lines given with "en" only were spoken in English: return them as one part, tidied, zh "", sure true.
+Return one entry per input line, same "i" numbers, same order."""
+
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["lines"], "properties": {"lines": {"type": "array", "items": {
+    "type": "object", "additionalProperties": False, "required": ["i", "parts", "sure", "note"], "properties": {
+        "i": {"type": "integer"}, "sure": {"type": "boolean"}, "note": {"type": "string"},
+        "parts": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["zh", "en"],
+                                             "properties": {"zh": {"type": "string"}, "en": {"type": "string"}}}}}}}}}
 
 
-def free_port():
-    with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+class NoKey(Exception): pass
 
 
-def ask(port, lines, context):
-    body = {"messages": [{"role": "system", "content": PROMPT},
-                         {"role": "user", "content": json.dumps({"earlier_lines_for_context": context, "lines": lines}, ensure_ascii=False)}],
-            "temperature": 0.2, "response_format": {"type": "json_schema", "json_schema": {"name": "captions", "schema": SCHEMA}}}
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(), {"content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as r:
-        return json.loads(json.loads(r.read())["choices"][0]["message"]["content"])["lines"]
+def ask(client, lines, context):
+    r = client.beta.messages.create(
+        model=MODEL, max_tokens=16000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        system=PROMPT, output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
+        messages=[{"role": "user", "content": json.dumps({"earlier_lines_for_context": context, "lines": lines}, ensure_ascii=False)}])
+    if r.stop_reason == "refusal": return []
+    return json.loads(next(b.text for b in r.content if b.type == "text"))["lines"]
+
+
+def split_times(c, parts):
+    """One phrase → one caption per part, sharing the phrase's time by how long each part is."""
+    sizes = [max(1, width(p["zh"]) if p.get("zh", "").strip() else width(p.get("en", "")) * 0.6) for p in parts]
+    total, t, out = sum(sizes), c["start"], []
+    for k, (p, n) in enumerate(zip(parts, sizes)):
+        end = c["end"] if k == len(parts) - 1 else round(t + (c["end"] - c["start"]) * n / total, 2)
+        out.append(dict(c, start=round(t, 2), end=end, override={}, en=tidy(p.get("en", ""), True),
+                        zh=tidy(p["zh"], False) if p.get("zh", "").strip() else ""))
+        t = end
+    return out
 
 
 def translate(caps, p0):
-    """Fill in English (and tidy the Cantonese) for every Cantonese caption. Returns False if the translator couldn't run."""
-    todo = [c for c in caps if c["zh"]]
-    if not todo: return True
-    if not (LLAMA.exists() and QWEN.exists()): return False
-    port = free_port()
-    server = subprocess.Popen([str(LLAMA), "-m", str(QWEN), "--host", "127.0.0.1", "--port", str(port), "-c", "8192", "-ngl", "99",
-                               "-np", "1", "--jinja"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    try:
-        for _ in range(240):  # loading the model takes a few seconds
-            try: urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1); break
-            except Exception: time.sleep(0.5)
-            if server.poll() is not None: return False
-        else: return False
-        BATCH = 20
-        for b in range(0, len(caps), BATCH):
-            part = caps[b:b + BATCH]
-            lines = [{"i": k, "zh": c["zh"]} if c["zh"] else {"i": k, "en": c["en"]} for k, c in enumerate(part)]
-            context = [c["zh"] or c["en"] for c in caps[max(0, b - 4):b]]
-            try: out = {o["i"]: o for o in ask(port, lines, context)}
-            except Exception: out = {}
-            for k, c in enumerate(part):
-                o = out.get(k)
-                if not c["zh"]: continue
-                if not o or not o.get("en", "").strip(): c["flag"] = ADD_EN; continue
-                c["en"] = tidy(o["en"], True)
-                if o.get("zh", "").strip(): c["zh"] = tidy(o["zh"], False)
+    """Correct the Cantonese, split it into caption-sized parts and write the English, in place.
+    Without a Claude key, the Cantonese lines keep their ✎ note."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not key: raise NoKey()
+    import anthropic
+    client = anthropic.Anthropic(api_key=key, timeout=300)
+    for b in range(0, len(caps), BATCH):
+        part = caps[b:b + BATCH]
+        lines = [{"i": k, "zh": c["zh"]} if c["zh"] else {"i": k, "en": c["en"]} for k, c in enumerate(part)]
+        context = [c["zh"] or c["en"] for c in caps[max(0, b - 8):b]]
+        out = {o["i"]: o for o in ask(client, lines, context)}
+        for k, c in enumerate(part):
+            o = out.get(k) or {}
+            parts = [x for x in o.get("parts", []) if x.get("en", "").strip() or x.get("zh", "").strip()]
+            if not parts: c["_parts"] = [c]; continue
+            if any(x.get("zh", "").strip() and not x.get("en", "").strip() for x in parts):
+                c["flag"] = ADD_EN
+            else:
                 c["flag"] = "" if o.get("sure", True) else "⚠ " + (o.get("note") or "Check this line").strip()
-            progress(p0 + (1 - p0) * min(1, (b + BATCH) / len(caps)))
-        return True
-    finally:
-        server.terminate()
-        try: server.wait(5)
-        except subprocess.TimeoutExpired: server.kill()
+            c["_parts"] = split_times(c, parts)
+        progress(p0 + (1 - p0) * min(1, (b + BATCH) / len(caps)))
+    caps[:] = [x for c in caps for x in c.pop("_parts")]
+    for x in caps: x.pop("_parts", None)
+    for i, x in enumerate(caps): x["id"] = i + 1
 
 
 def main():
@@ -224,7 +240,8 @@ def main():
     caps = [c for c in caps if c["end"] - c["start"] >= 0.2]
     for i, c in enumerate(caps): c["id"] = i + 1
     progress(0.35)
-    if not translate(caps, 0.35): print("translator not available: Cantonese lines left for English", flush=True)
+    try: translate(caps, 0.35)
+    except NoKey: print("No Claude key: Cantonese lines left for English", flush=True)
     out = PROJECT / ".editor/transcript.json"
     out.write_text(json.dumps(caps, ensure_ascii=False, indent=1), encoding="utf8")
     progress(1)

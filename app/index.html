@@ -71,6 +71,14 @@
   #confirm h3 { margin:0 0 6px; color:var(--text); font-size:16px; }
   #confirm p { margin:0 0 18px; line-height:1.5; }
   #confirm .acts { display:flex; gap:8px; justify-content:flex-end; }
+  #keyBox .mbox { width:440px; padding:20px 22px; }
+  #keyBox h3 { margin:0 0 6px; color:var(--text); font-size:16px; }
+  #keyBox p, #keyBox ol { margin:0 0 12px; line-height:1.5; color:#c9cbd1; }
+  #keyBox ol { padding-left:20px; } #keyBox b { color:var(--text); }
+  #keyBox input { width:100%; box-sizing:border-box; padding:8px 10px; font-size:14px; background:#141518; color:var(--text); border:1px solid #3a3c42; border-radius:6px; }
+  #keyBox .keyMsg { min-height:18px; margin:6px 0 10px; font-size:12px; color:var(--dim); }
+  #keyBox .keyMsg.bad { color:#ff8a80; }
+  #keyBox .acts { display:flex; gap:8px; align-items:center; } #keyBox .acts .sp { flex:1; }
   button.danger { background:var(--red); border-color:var(--red); color:#fff; font-weight:600; }
 
   /* storyboard */
@@ -221,6 +229,7 @@
   <input type="file" id="fileIn" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
   <span id="saveState" title="Every change saves by itself a moment after you make it. Nothing to click.">Loading…</span>
   <span class="sp"></span>
+  <button id="keyBtn" title="The Claude key Create captions uses to write the English">🔑 Claude key</button>
   <button id="helpBtn">How to use</button>
   <button id="keysBtn">⌨&#xFE0E; Shortcuts</button>
   <button id="exportBtn" class="primary expBtn" title="Export the finished video, or the captions on their own">Export<svg class="chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
@@ -335,6 +344,18 @@
 
 <div id="expPop"></div>
 <div class="modal" id="confirm"><div class="mbox"><h3 id="cfTitle"></h3><p id="cfText"></p><div class="acts"><button id="cfNo">Cancel</button><button id="cfYes" class="danger">Remove</button></div></div></div>
+<div class="modal" id="keyBox"><div class="mbox">
+  <h3>Connect Claude</h3>
+  <p>✨ Create captions uses Claude to fix what it heard and write the English. Paste a Claude API key once; it's saved only on this Mac.</p>
+  <ol>
+    <li>Go to <b>console.anthropic.com</b> and sign in (the account that pays).</li>
+    <li>Open <b>API keys</b>, click <b>Create key</b>, and copy it.</li>
+    <li>Paste it here.</li>
+  </ol>
+  <input id="keyIn" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+  <div class="keyMsg" id="keyMsg"></div>
+  <div class="acts"><button id="keyRemove" class="small">Remove key</button><span class="sp"></span><button id="keyCancel">Cancel</button><button id="keySave" class="primary">Save key</button></div>
+</div></div>
 <div id="drop"><div class="zone"><b id="dropTitle">Drop the video to open it</b><span id="dropSub">MP4 or MOV</span><div class="bar"><i></i></div></div></div>
 
 <div class="modal" id="help"><div class="mbox">
@@ -1008,6 +1029,7 @@ document.addEventListener("keydown", (e) => {
   if (meta && key === "s") { e.preventDefault(); newStep(); saveNow(); flash(SAVED); return; }
   if (e.key === "Escape") {
     if ($("#confirm").classList.contains("show")) { closeConfirm(); return; }
+    if ($("#keyBox").classList.contains("show")) { closeKey(); return; }
     if (menu) { closeMenu(); return; }
     if ($("#help").classList.contains("show")) { closeHelp(); return; }
     if (exporting) { cancelExport(); return; }
@@ -1077,8 +1099,31 @@ $("#exportBtn").onclick = (e) => {
 // Create captions: listen + translate on this Mac, then put the result in place (⌘Z puts back what was there)
 EXPORTS.captions = { title: "Captions", doing: "Creating captions" };
 $("#autoBtn").onclick = createCaptions;
-function createCaptions() {
+// ---------- the Claude key (saved by the server in ~/Caption Editor/.settings, never shown again in full) ----------
+let keyThen = null;
+async function openKey(then) {
+  keyThen = then || null;
+  const k = await (await fetch(api("/api/key"))).json();
+  $("#keyIn").value = ""; $("#keyMsg").className = "keyMsg";
+  $("#keyMsg").textContent = k.set ? `A key ending in …${k.end} is saved. Paste a new one to replace it.` : "";
+  $("#keyRemove").style.display = k.set ? "" : "none";
+  $("#keyBox").classList.add("show"); $("#keyIn").focus();
+}
+const closeKey = () => { $("#keyBox").classList.remove("show"); keyThen = null; };
+$("#keyBtn").onclick = () => openKey();
+$("#keyCancel").onclick = closeKey;
+$("#keyBox").onclick = (e) => { if (e.target.id === "keyBox") closeKey(); };
+$("#keyIn").onkeydown = (e) => { if (e.key === "Enter") $("#keySave").click(); };
+$("#keySave").onclick = async () => {
+  const r = await fetch(api("/api/key"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: $("#keyIn").value }) });
+  if (!r.ok) { $("#keyMsg").className = "keyMsg bad"; $("#keyMsg").textContent = (await r.json()).error; return; }
+  const then = keyThen; closeKey(); then && then();
+};
+$("#keyRemove").onclick = async () => { await fetch(api("/api/key"), { method: "DELETE" }); closeKey(); };
+
+async function createCaptions() {
   if (exporting) return $("#expPop").classList.add("show");
+  if (!(await (await fetch(api("/api/key"))).json()).set) return openKey(createCaptions);
   if (!caps.length) return startExport("captions");
   ask(`Replace the ${caps.length} caption${caps.length === 1 ? "" : "s"}?`, "Create captions writes new ones from the video, replacing what's there now. ⌘Z brings these back.", "Replace", () => startExport("captions"));
 }
@@ -1117,7 +1162,7 @@ async function pollExport(first) {
   $("#exportBtn").classList.toggle("busy", s.running);
   if (s.running) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
-    if (s.kind === "captions") showPop(`${x.doing}… ${Math.round(s.progress * 100)}%`, s.progress < 0.35 ? "Listening to the video…" : "Translating the Cantonese into English…", [["popCancel", "Cancel · Esc"]], Math.max(0.03, s.progress));
+    if (s.kind === "captions") showPop(`${x.doing}… ${Math.round(s.progress * 100)}%`, s.progress < 0.35 ? "Listening to the video…" : "Claude is writing the English…", [["popCancel", "Cancel · Esc"]], Math.max(0.03, s.progress));
     else showPop(`${x.doing}… ${s.seconds}s`, "You can keep editing. Esc cancels.", [["popCancel", "Cancel · Esc"]], true);
     $("#popCancel").onclick = cancelExport;
     expTimer = setTimeout(pollExport, 1000); return;
@@ -1130,6 +1175,10 @@ async function pollExport(first) {
     $("#popReveal").onclick = () => fetch(api("/api/reveal"), { method: "POST" });
     $("#popClose").onclick = hidePop;
   } else if (s.error === "cancelled") { showPop(s.kind === "captions" ? "Stopped" : "Export cancelled", "Nothing was changed.", []); setTimeout(hidePop, 2500); }
+  else if (s.error && s.kind === "captions" && /Claude key/.test(s.error)) {
+    showPop("Couldn't create captions", `${esc(s.error[0].toUpperCase() + s.error.slice(1))}.`, [["popClose", "Close"], ["popKey", "🔑 Change key", "primary"]]);
+    $("#popClose").onclick = hidePop; $("#popKey").onclick = () => { hidePop(); openKey(createCaptions); };
+  }
   else if (s.error) { showPop(s.kind === "captions" ? "Couldn't create captions" : "Export didn't finish", `Something went wrong (${esc(s.error)}). Try again.`, [["popClose", "Close"]]); $("#popClose").onclick = hidePop; }
 }
 
