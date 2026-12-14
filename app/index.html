@@ -1205,8 +1205,9 @@ function drawTimeline() {
   }
   // video track: the pieces of the video, split with S or the blade
   c.font = "600 12px -apple-system, sans-serif";
+  const D = TL.drag, trimIn = D?.kind === "vtrim" && D.side === "start" && D.moved && D.v > D.pc[0] + 1e-4 && sameClip(pieces().find((q) => sameClip(q, D.pc)), D.pc);
   for (const pc of pieces()) {
-    const x0 = tx(pc[0]), x1 = tx(pc[1]); if (x1 < 0 || x0 > w) continue;
+    const x0 = trimIn && sameClip(pc, D.pc) ? tx(D.v) : tx(pc[0]), x1 = tx(pc[1]); if (x1 < 0 || x0 > w) continue;
     const sel = sameClip(pc, selClip), bw = Math.max(2, x1 - x0 - 2);
     c.fillStyle = sel ? "#24506a" : "#1d3a4c"; c.strokeStyle = sel ? "#ffcc4d" : "#3b6a86"; c.lineWidth = sel ? 2 : 1;
     c.beginPath(); c.roundRect(x0 + 1, VID_Y + 0.5, bw, VID_H, 5); c.fill(); c.stroke();
@@ -1224,15 +1225,13 @@ function drawTimeline() {
     if (bw > 50) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = sel ? "#ffe39a" : "#b9d7ea"; c.fillText("Video", x0 + 7, VID_Y + 9); }
     c.restore();
   }
-  // dragging a piece's start edge: shade what will be trimmed off, light up what will come back
-  const D = TL.drag;
-  if (D?.kind === "vtrim" && D.side === "start" && D.moved && Math.abs(D.v - D.pc[0]) > 1e-4) {
-    const xa = tx(D.pc[0]), xv = xa + ((D.v - D.pc[0]) / TL.span) * w, l = Math.min(xa, xv), r = Math.max(xa, xv), off = D.v > D.pc[0];
-    c.save(); c.fillStyle = off ? "rgba(14,15,17,.78)" : "rgba(255,204,77,.22)"; c.fillRect(l, VID_Y, r - l, VID_H + 1);
-    if (off) { c.strokeStyle = "rgba(255,90,95,.45)"; c.lineWidth = 1; c.beginPath(); for (let x = l - VID_H; x < r; x += 7) { c.moveTo(Math.max(l, x), VID_Y + Math.max(0, l - x)); c.lineTo(Math.min(r, x + VID_H), VID_Y + VID_H - Math.max(0, x + VID_H - r)); } c.stroke(); }
-    c.fillStyle = "#ffcc4d"; c.fillRect(Math.round(xv) - 1, VID_Y - 3, 3, VID_H + 6);
-    if (r - l > 44) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = off ? "#ff8a8d" : "#ffe39a"; c.textBaseline = "middle"; c.fillText(`${off ? "−" : "+"}${Math.abs(D.v - D.pc[0]).toFixed(2)} s`, l + 6, VID_Y + VID_H / 2); }
-    c.restore();
+  if (trimIn) { // the empty space the trim leaves, until you let go and the clip slides over
+    const l = tx(D.pc[0]) + 1, r = tx(D.v) - 1;
+    if (r - l > 2) {
+      c.save(); c.strokeStyle = "rgba(255,255,255,.22)"; c.setLineDash([4, 3]); c.strokeRect(l + 0.5, VID_Y + 0.5, r - l - 1, VID_H);
+      if (r - l > 40) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = "#c2c4ca"; c.textBaseline = "middle"; c.textAlign = "center"; c.fillText(`−${(D.v - D.pc[0]).toFixed(2)} s`, (l + r) / 2, VID_Y + VID_H / 2); }
+      c.restore();
+    }
   }
   // where video was deleted: a small red mark at the join
   for (const [a] of cuts) { const x = tx(a); if (x < -6 || x > w + 6) continue; c.fillStyle = "#ff5a5f"; c.beginPath(); c.moveTo(x - 5, VID_Y - 3); c.lineTo(x + 5, VID_Y - 3); c.lineTo(x, VID_Y + 4); c.fill(); }
@@ -1367,8 +1366,9 @@ tl.addEventListener("pointermove", (e) => {
     const dt = ((p.x - d.x0) / tlW()) * TL.span, edge = d.side === "end" ? d.pc[1] : d.pc[0];
     let v = edge + dt;
     if (snapOn && Math.abs(v - d.ph0) / TL.span * tlW() < 8) v = d.ph0; // sticks to where the playhead was
-    if (d.side === "start") { // like a caption's start: the edge follows the mouse and the clip stays where it is
-      d.v = trimLimit(d, v); seekTo(d.v); tlChanged(); tl.style.cursor = "ew-resize"; return;
+    if (d.side === "start" && trimLimit(d, v) >= d.pc[0]) { // trimming in: the edge follows the mouse and an empty space opens up
+      cuts = d.cuts0.map((x) => [...x]); vsplits = [...d.splits0];   // (nothing is taken out until you let go)
+      d.v = trimLimit(d, v); selClip = d.pc; seekTo(d.v); tlChanged(); tl.style.cursor = "ew-resize"; return;
     }
     v = trimTo(d, v);
     selClip = pieces().find(([a, b]) => (d.side === "end" ? Math.abs(b - v) < 1e-3 : Math.abs(a - v) < 1e-3)) || null;
