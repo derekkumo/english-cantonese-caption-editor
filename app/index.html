@@ -134,6 +134,8 @@
   .card:hover .b-del { opacity:1; }
   .card .b-del:hover { background:rgba(255,90,95,.18); color:var(--red); }
   .card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .card.live { box-shadow:inset 4px 0 0 #ff5a5f; }
+  .card.active.live { box-shadow:0 0 0 1px var(--accent) inset, inset 4px 0 0 #ff5a5f; }
   .card.flagged .num { color:var(--warn); }
   .thumb { width:54px; height:96px; border-radius:4px; background:#000 center/cover; position:relative; }
   .num { position:absolute; left:3px; top:2px; font-size:11px; font-weight:700; text-shadow:0 1px 2px #000; }
@@ -487,6 +489,8 @@
 const W = 1080, H = 1920, ASCENT = 0.82, DESCENT = 0.22;
 const LATIN_RE = /[A-Za-z0-9][A-Za-z0-9 '\-.,!?&:]*[A-Za-z0-9!?.]|[A-Za-z0-9]/g;
 let FONTS, PRESETS, style, caps = [], selected = null;
+const multi = new Set(); // shift-click: several captions at once (holds them all, the last clicked is also `selected`)
+const isSel = (c) => !!c && (c === selected || multi.has(c));
 const $ = (s) => document.querySelector(s);
 const video = $("#video"), cv = $("#overlay"), ctx = cv.getContext("2d");
 const off = document.createElement("canvas"); off.width = W; off.height = H; const octx = off.getContext("2d");
@@ -515,7 +519,7 @@ function stepHistory(from, to, word) {
   to.push(snapState());
   const prev = from.pop(), st = JSON.parse(prev), selId = selected?.id;
   style = st.style; caps = st.caps; committed = prev;
-  selected = caps.find((c) => c.id === selId) || null;
+  selected = caps.find((c) => c.id === selId) || null; multi.clear();
   syncMenu(); renderCards(); syncSel(); redraw();
   saveSoon("nohistory"); flash(word === "undo" ? "Undone · ⇧⌘Z redoes" : "Redone");
 }
@@ -667,7 +671,7 @@ function renderCards() {
   }
   caps.forEach((cap) => {
     const el = document.createElement("div");
-    el.className = "card" + (cap.flag ? " flagged" : "") + (cap === selected ? " active" : "");
+    el.className = "card" + (cap.flag ? " flagged" : "") + (isSel(cap) ? " active" : "") + (cap === current() ? " live" : "");
     el.innerHTML = `
       <button class="b-del" title="Delete this caption (⌘Z brings it back)" aria-label="Delete caption ${cap.id}">×</button>
       <div class="thumb" style="background-image:url(${thumbOf(cap)})"><span class="num">${cap.id}</span></div>
@@ -679,7 +683,8 @@ function renderCards() {
         <div class="tags"></div>
       </div>`;
     el.querySelector(".en").value = cap.en; el.querySelector(".zh").value = cap.zh || "";
-    el.addEventListener("click", (e) => { if (["TEXTAREA", "INPUT", "BUTTON"].includes(e.target.tagName)) return; select(cap, true); });
+    el.addEventListener("mousedown", (e) => { if (e.shiftKey && !["TEXTAREA", "INPUT"].includes(e.target.tagName)) e.preventDefault(); });
+    el.addEventListener("click", (e) => { if (["TEXTAREA", "INPUT", "BUTTON"].includes(e.target.tagName)) return; if (e.shiftKey) { shiftPick(cap); return; } select(cap, true); });
     el.querySelector(".en").addEventListener("input", (e) => {
       cap.en = e.target.value; fit(e.target);
       if (cap.flag === ADD_EN && cap.en.trim()) { cap.flag = ""; el.classList.remove("flagged"); el.querySelector(".flag")?.remove(); updateCount(); }
@@ -697,7 +702,7 @@ function renderCards() {
     el.querySelector(".en_t").addEventListener("change", (e) => setT("end", e.target));
     el.querySelectorAll(".times input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") i.blur(); }));
     el.querySelector(".b-ok")?.addEventListener("click", () => { newStep(); cap.flag = ""; saveSoon(); renderCards(); });
-    el.querySelector(".b-del").addEventListener("click", (e) => { e.stopPropagation(); deleteCaption(cap); });
+    el.querySelector(".b-del").addEventListener("click", (e) => { e.stopPropagation(); deleteCaption(cap, true); });
     cap._el = el; renderTags(cap); box.appendChild(el);
     el.querySelectorAll("textarea").forEach(fit);
   });
@@ -721,18 +726,29 @@ function toggleOwn(cap) {
 const fit = (t) => { t.style.height = "auto"; t.style.height = Math.max(32, t.scrollHeight + 2) + "px"; };
 function renumber() { caps.sort((a, b) => a.start - b.start); caps.forEach((c, i) => (c.id = i + 1)); saveSoon(); renderCards(); redraw(); }
 function resort() { renumber(); makeThumbs(); syncSel(); }
+function paintSel() { caps.forEach((c) => c._el?.classList.toggle("active", isSel(c))); tlChanged(); }
+function clearSel() { if (!selected && !multi.size) return; selected = null; multi.clear(); paintSel(); syncSel(); redraw(); }
+// shift-click: add a caption to the selection, or take it out again
+function shiftPick(cap) {
+  if (selected) multi.add(selected);
+  if (multi.has(cap)) { multi.delete(cap); if (selected === cap) selected = [...multi].at(-1) || null; }
+  else { multi.add(cap); selected = cap; }
+  if (multi.size < 2) multi.clear();
+  paintSel(); if (selected) revealOnTimeline(selected); syncSel(); redraw();
+}
 function select(cap, seek, keepFocus) {
-  selected = cap;
-  document.querySelectorAll(".card").forEach((e) => e.classList.toggle("active", e === cap?._el));
+  selected = cap; multi.clear(); paintSel();
   if (cap && !keepFocus) cap._el?.scrollIntoView({ block: "nearest" });
   if (cap && seek && !(video.currentTime >= cap.start && video.currentTime < cap.end)) video.currentTime = cap.start + 0.05;
   if (cap) revealOnTimeline(cap);
   syncSel(); redraw();
 }
-function deleteCaption(cap) {
+function deleteCaption(cap, justThis) {
+  const group = !justThis && multi.size > 1 && multi.has(cap) ? [...multi] : [cap];
   newStep();
-  caps = caps.filter((c) => c !== cap); if (selected === cap) selected = null;
-  renumber(); syncSel(); flash(`Deleted caption ${cap.id} · ⌘Z brings it back`);
+  caps = caps.filter((c) => !group.includes(c)); if (group.includes(selected)) selected = null; group.forEach((c) => multi.delete(c)); if (multi.size < 2) multi.clear();
+  renumber(); syncSel();
+  flash(group.length > 1 ? `Deleted ${group.length} captions · ⌘Z brings them back` : `Deleted caption ${cap.id} · ⌘Z brings it back`);
 }
 // Cut one caption in two at time t. The words are shared out by where the cut falls,
 // at the nearest space (English) or between characters (Cantonese, never inside an English word); fix them after.
@@ -882,6 +898,10 @@ document.addEventListener("mousedown", (e) => { if (dd && !dd.list.contains(e.ta
 $("#menu").addEventListener("scroll", closeDD);
 window.addEventListener("resize", closeDD);
 
+// ---------- clicking empty space clears the selection ----------
+$("#center").addEventListener("pointerdown", (e) => { if (["center", "stageBox", "transport", "tlbar"].includes(e.target.id) || e.target.classList.contains("toolbar")) clearSel(); });
+$("#board").addEventListener("click", (e) => { if (e.target.id === "board" || e.target.id === "cards") clearSel(); });
+
 // ---------- drag the line above the play bar to make the timeline taller ----------
 (() => {
   const KEY = "caption-editor-tlH", DEF = 150, grip = $("#tlGrip");
@@ -965,6 +985,7 @@ function markPreset() {
 function syncSel() {
   const bar = $("#selbar"); bar.classList.toggle("none", !selected);
   if (!selected) { $("#selLabel").textContent = "Click a caption to select it"; $("#selLabel").title = ""; }
+  else if (multi.size > 1) { $("#selLabel").innerHTML = `<b>${multi.size} captions selected</b><span class="hintx"> · drag one to move them together</span>`; $("#selLabel").title = ""; }
   else {
     $("#selLabel").innerHTML = `<b>Caption ${selected.id} selected</b><span class="hintx"> · drag its edges to change timing</span>`; $("#selLabel").title = selected.en;
   }
@@ -996,7 +1017,7 @@ const toCanvas = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.c
 const inBox = (p, b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
 cv.addEventListener("pointerdown", (e) => {
   const cap = current();
-  if (!cap || !inBox(toCanvas(e), captionBox(cap))) { togglePlay(); return; }
+  if (!cap || !inBox(toCanvas(e), captionBox(cap))) { clearSel(); togglePlay(); return; }
   video.pause(); setSpeed(1); select(cap, false); newStep();
   const own = hasOwn(cap); // a caption with its own spot always moves alone
   const pos = own ? { x: cap.override?.x ?? style.position.x, y: cap.override?.y ?? style.position.y } : { ...style.position };
@@ -1060,7 +1081,7 @@ function drawTimeline() {
   const D = dur(), t = video.currentTime;
   // overview strip: whole video, the visible window, the playhead
   c.fillStyle = "#101114"; c.fillRect(0, 0, w, OV_H);
-  for (const cap of caps) { c.fillStyle = cap === selected ? "#ffcc4d" : cap.flag ? "#a8641f" : "#4a4d57"; c.fillRect((cap.start / D) * w, 4, Math.max(1, ((cap.end - cap.start) / D) * w - 1), OV_H - 8); }
+  for (const cap of caps) { c.fillStyle = isSel(cap) ? "#ffcc4d" : cap.flag ? "#a8641f" : "#4a4d57"; c.fillRect((cap.start / D) * w, 4, Math.max(1, ((cap.end - cap.start) / D) * w - 1), OV_H - 8); }
   c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1; c.strokeRect((TL.start / D) * w + 0.5, 0.5, (TL.span / D) * w - 1, OV_H - 1);
   c.fillStyle = "#ff5a5f"; c.fillRect((t / D) * w - 1, 0, 2, OV_H);
   // ruler
@@ -1077,7 +1098,7 @@ function drawTimeline() {
   for (const cap of caps) {
     if (cap.end < TL.start || cap.start > TL.start + TL.span) continue;
     const x0 = tx(cap.start), x1 = tx(cap.end), bw = Math.max(2, x1 - x0 - 1);
-    const sel = cap === selected, live = t >= cap.start && t < cap.end;
+    const sel = isSel(cap), live = t >= cap.start && t < cap.end;
     c.fillStyle = sel ? "#5a4a16" : cap.flag ? "#4a3214" : live ? "#353846" : "#2a2c33";
     c.strokeStyle = sel ? "#ffcc4d" : cap.flag ? "#c9762a" : "#4a4d57"; c.lineWidth = sel ? 2 : 1;
     c.beginPath(); c.roundRect(x0 + 0.5, BLOCK_Y + 0.5, bw, BLOCK_H, 5); c.fill(); c.stroke();
@@ -1121,7 +1142,14 @@ tl.addEventListener("pointerdown", (e) => {
   if (p.y < OV_H + 2) { const t = (p.x / tlW()) * dur(); TL.start = t - TL.span / 2; clampView(); seekTo(t); TL.drag = { kind: "overview" }; return; }
   const hit = hitBlock(p.x, p.y);
   if (tool === "blade") { const t = xt(p.x), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
-  if (!hit) { seekTo(xt(p.x)); TL.drag = { kind: "scrub" }; return; }
+  if (!hit) { if (p.y >= BLOCK_Y) clearSel(); seekTo(xt(p.x)); TL.drag = { kind: "scrub" }; return; }
+  if (e.shiftKey) { shiftPick(hit.cap); return; }
+  if (hit.part === "body" && multi.size > 1 && multi.has(hit.cap)) { // drag one of several: they all move together
+    newStep(); const g = [...multi];
+    TL.drag = { kind: "group", cap: hit.cap, x0: p.x, items: g.map((c) => ({ c, s0: c.start, e0: c.end })),
+                min: -Math.min(...g.map((c) => c.start)), max: dur() - Math.max(...g.map((c) => c.end)), moved: false };
+    seekTo(xt(p.x)); return;
+  }
   newStep(); select(hit.cap, false);
   const i = caps.indexOf(hit.cap);
   TL.drag = { kind: hit.part, cap: hit.cap, x0: p.x, s0: hit.cap.start, e0: hit.cap.end,
@@ -1141,6 +1169,11 @@ tl.addEventListener("pointermove", (e) => {
   if (d.kind === "scrub") { seekTo(xt(p.x)); return; }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true;
   if (!d.moved) return;
+  if (d.kind === "group") {
+    const k = Math.min(d.max, Math.max(d.min, dt));
+    d.items.forEach(({ c, s0, e0 }) => { c.start = +(s0 + k).toFixed(2); c.end = +(e0 + k).toFixed(2); });
+    seekTo(d.cap.start + 0.02); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
+  }
   const snap = (v) => (Math.abs(tx(v) - tx(video.currentTime)) < 6 ? video.currentTime : v);
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = +Math.min(cap.end - MIN, Math.max(d.min, snap(d.s0 + dt))).toFixed(2);
@@ -1152,6 +1185,7 @@ tl.addEventListener("pointermove", (e) => {
 });
 tl.addEventListener("pointerup", () => {
   const d = TL.drag; TL.drag = null;
+  if (d?.kind === "group" && d.moved) { renumber(); makeThumbs(); syncSel(); flash(`Moved ${d.items.length} captions · ⌘Z puts them back`); return; }
   if (d?.moved) { const el = d.cap._el; if (el) { el.querySelector(".st").value = fmt(d.cap.start); el.querySelector(".en_t").value = fmt(d.cap.end); } makeThumbs(); flash(`#${d.cap.id}: ${fmt(d.cap.start)} → ${fmt(d.cap.end)} s`); }
 });
 tl.addEventListener("pointerleave", () => { TL.hover = null; });
@@ -1185,9 +1219,15 @@ $("#speed").onclick = () => { const i = SPEEDS.indexOf(video.playbackRate); setS
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
 let lastCap = null, lastT = -1, lastTL = "", lastClock = "";
 let tlVersion = 0; const tlChanged = () => tlVersion++; // captions edited: the timeline draws again
+function followCard(cap) {
+  const b = $("#board"), el = cap._el; if (!el) return;
+  const head = $(".boardHead").offsetHeight, rel = el.getBoundingClientRect().top - b.getBoundingClientRect().top;
+  b.scrollTo({ top: Math.max(0, b.scrollTop + rel - head - (b.clientHeight - head) * 0.25), behavior: "smooth" });
+}
 function tick() {
   const t = video.currentTime;
-  if (!video.paused && (t > TL.start + TL.span * 0.92 || t < TL.start)) { TL.start = t - TL.span * 0.08; clampView(); }
+  // playing: the playhead runs to the middle of the timeline, then the timeline scrolls under it
+  if (!video.paused && !TL.drag && (t > TL.start + TL.span * 0.5 || t < TL.start)) { TL.start = t - TL.span * 0.5; clampView(); }
   if (t !== lastT) redraw(); // edits redraw the video themselves; here it's only time moving
   const sig = `${t}|${TL.start}|${TL.span}|${TL.hover}|${!!TL.drag}|${selected?.id}|${tlVersion}|${tl.clientWidth}|${dur()}`;
   if (sig !== lastTL) { drawTimeline(); lastTL = sig; }
@@ -1195,7 +1235,10 @@ function tick() {
   if (ck !== lastClock) { $("#tc").innerHTML = ck; lastClock = ck; }
   lastT = t;
   const cap = current();
-  if (cap && cap !== lastCap && !video.paused) { document.querySelectorAll(".card").forEach((e) => e.classList.toggle("active", e === cap._el || e === selected?._el)); cap._el?.scrollIntoView({ block: "nearest" }); }
+  if (cap !== lastCap) { // the card under the playhead gets a red bar; while playing, the list scrolls to keep it in view
+    document.querySelectorAll(".card.live").forEach((e) => e.classList.remove("live")); cap?._el?.classList.add("live");
+    if (cap && !video.paused) followCard(cap);
+  }
   lastCap = cap; requestAnimationFrame(tick);
 }
 
@@ -1225,7 +1268,7 @@ document.addEventListener("keydown", (e) => {
     if ($("#expPop").classList.contains("show")) { hidePop(); return; }
     if (document.fullscreenElement) return; // the browser leaves full screen itself
     if (document.activeElement.blur) document.activeElement.blur();
-    selected = null; document.querySelectorAll(".card").forEach((x) => x.classList.remove("active")); syncSel(); redraw(); return;
+    clearSel(); return;
   }
   const el = document.activeElement;
   const typing = (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !["range", "checkbox", "color"].includes(el.type)));
@@ -1269,13 +1312,14 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
     ["Previous / next caption", "Jumps to its start", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
+    ["Select several", "Hold shift and click captions", [["⇧", "click"]], "edit"],
     ["Blade", "Click a caption to cut it in two", [["B"]], "edit"],
-    ["Delete", "The selected caption", [["D"], ["⌫"]], "edit"],
+    ["Delete", "The selected captions", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
     ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { "⇧": "Several", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
