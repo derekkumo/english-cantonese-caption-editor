@@ -167,6 +167,7 @@ def main():
         chain = [c.replace("[0:v]", "[bg]", 1) if c.startswith("[0:v]") else c for c in chain]
     # parts deleted in the editor: keep the rest and join it up (the captions were placed on the original times above)
     cuts = json.loads(CUTS.read_text(encoding="utf8")) if CUTS.exists() else []
+    if isinstance(cuts, dict): cuts = cuts.get("cuts", [])
     keep, any_cut = keep_parts(cuts, length)
     cut_audio = any_cut and has_audio and not overlay
     if any_cut and keep:

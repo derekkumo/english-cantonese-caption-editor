@@ -175,13 +175,14 @@ http.createServer(async (req, res) => {
       save(pr.caps, caps); return json(res, 200, { ok: true });
     }
     if (p === "/api/style" && req.method === "PUT") { save(pr.style, await body(req)); return json(res, 200, { ok: true }); }
-    // parts of the video taken out ([[start, end], …] in the video's own seconds); the export leaves them out
+    // the video track: parts taken out ({cuts: [[start, end], …]} in the video's own seconds; the export leaves them out) and where it's split
     if (p === "/api/cuts" && req.method === "GET") return json(res, 200, fs.existsSync(pr.cuts) ? readJSON(pr.cuts) : []);
     if (p === "/api/cuts" && req.method === "PUT") {
-      const list = await body(req);
-      const ok = Array.isArray(list) && list.every((c) => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite) && c[0] < c[1]);
+      const b = await body(req), list = Array.isArray(b) ? b : b?.cuts, splits = Array.isArray(b) ? [] : b?.splits ?? [];
+      const ok = Array.isArray(list) && list.every((c) => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite) && c[0] < c[1])
+        && Array.isArray(splits) && splits.every(Number.isFinite);
       if (!ok) return json(res, 400, { error: "bad cuts" });
-      save(pr.cuts, list); return json(res, 200, { ok: true });
+      save(pr.cuts, { cuts: list, splits }); return json(res, 200, { ok: true });
     }
 
     if (p === "/api/export" && req.method === "POST") {
