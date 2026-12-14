@@ -1229,7 +1229,7 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     [[["⇧", 2.4]].concat("Z X C V B N M , . /".split(" ").map((k) => [k, 1]), [["⇧ ", 2.2]])],
   ];
   const key = (k, w) => { const id = k.trim(), lit = k === id && id in ON;
-    return `<div class="k${lit ? ` lit g-${GROUP[id]}` : ""}" data-k="${esc(id)}" style="width:${Math.round(36 * w + 4 * (w - 1))}px"><b>${esc(k)}</b>${lit && ON[id] ? `<small>${ON[id]}</small>` : ""}</div>`; };
+    return `<div class="k${lit ? ` lit g-${GROUP[id]}` : ""}" data-k="${esc(k === id ? id : id + "-right")}" style="width:${Math.round(36 * w + 4 * (w - 1))}px"><b>${esc(k)}</b>${lit && ON[id] ? `<small>${ON[id]}</small>` : ""}</div>`; };
   const arrows = `<div class="arrows"><span></span>${key("↑", 1)}<span></span>${key("←", 1)}${key("↓", 1)}${key("→", 1)}</div>`;
   const bottom = `<div class="r">${key("fn", 1)}${key("ctrl", 1)}${key("opt", 1)}${key("⌘", 1.3)}${key("Space", 5.6)}${key("⌘ ", 1.3)}${key("opt ", 1)}${arrows}</div>`;
   const kb = `<div class="kb">${ROWS.map(([r]) => `<div class="r">${r.map(([k, w]) => key(k, w)).join("")}</div>`).join("")}${bottom}</div>`;
