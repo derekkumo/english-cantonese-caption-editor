@@ -8,6 +8,7 @@ A video folder (made by the editor) holds raw/<the video>, done/, and .editor/{c
 The layout math here is mirrored in index.html (drawCaption) so the editor matches the export.
 """
 import json, os, re, shutil, subprocess, sys
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -168,7 +169,11 @@ def main():
     # parts deleted in the editor: keep the rest and join it up (the captions were placed on the original times above)
     cuts = json.loads(CUTS.read_text(encoding="utf8")) if CUTS.exists() else []
     if isinstance(cuts, dict): cuts = cuts.get("cuts", [])
-    keep, any_cut = keep_parts(cuts, length)
+    # every cut starts and ends on a frame of the video, so the sound is cut at exactly the same moments as the picture
+    # (otherwise the join gets a few milliseconds of silence and the sound after it runs late)
+    F = float(Fraction(fps)) or 30.0
+    on_frame = lambda t: round(t * F) / F
+    keep, any_cut = keep_parts([(on_frame(a), on_frame(b)) for a, b in cuts], length)
     if any_cut and not keep: sys.exit("Nothing left to export: every part of the video is deleted")
     cut_audio = any_cut and has_audio and not overlay
     if any_cut and keep:
@@ -176,8 +181,12 @@ def main():
         chain.append(f"[{prev}]split={k}" + "".join(f"[s{i}]" for i in range(k)) if k > 1 else f"[{prev}]null[s0]")
         if cut_audio: chain.append(f"[0:a]asplit={k}" + "".join(f"[as{i}]" for i in range(k)) if k > 1 else "[0:a]anull[as0]")
         for i, (a, b) in enumerate(keep):
-            chain.append(f"[s{i}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[t{i}]")
-            if cut_audio: chain.append(f"[as{i}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[at{i}]")
+            last = i == k - 1 and b >= length - 1e-6  # the last part runs to the end of the video
+            # the picture: from frame a to the frame before b (half a frame either side, so rounding can't drop or add one)
+            vt = (f"start={max(0.0, a - 0.5 / F):.6f}" if a > 0 else "start=0") + ("" if last else f":end={b - 0.5 / F:.6f}")
+            chain.append(f"[s{i}]trim={vt},setpts=PTS-STARTPTS[t{i}]")
+            # the sound: exactly the same stretch of time
+            if cut_audio: chain.append(f"[as{i}]atrim=start={a:.6f}" + ("" if last else f":end={b:.6f}") + f",asetpts=PTS-STARTPTS[at{i}]")
         pairs = "".join(f"[t{i}]" + (f"[at{i}]" if cut_audio else "") for i in range(k))
         chain.append(f"{pairs}concat=n={k}:v=1:a={1 if cut_audio else 0}[vout]" + ("[aout]" if cut_audio else "")); prev = "vout"
     (tmp / "filter.txt").write_text(";\n".join(chain))
