@@ -187,7 +187,8 @@
   header .hbtn svg { width:16px; height:16px; stroke:currentColor; flex:none; }
   #zFit, header button, #saveState { white-space:nowrap; }
   #saveState { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .tools { display:inline-flex; gap:6px; }
+  .tools { display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } /* three buttons, all as wide as the widest */
+  .tools .tool { justify-content:center; }
   .tools .tool { display:inline-flex; align-items:center; gap:5px; background:#0e0f11; border:1px solid #393c43; border-radius:7px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
