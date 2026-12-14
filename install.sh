@@ -1,5 +1,5 @@
 #!/bin/bash
-# Caption Editor installer for Mac. Paste this one line into Terminal:
+# Bilingual Caption Editor (English + Cantonese) installer for Mac. Paste this one line into Terminal:
 #   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/derekkumo/caption-editor/main/install.sh)"
 # Run it again any time to update: your videos, captions and saved look are kept.
 #
@@ -8,7 +8,7 @@
 #                     Node (runs the editor), Python (draws captions, runs the speech model), ffmpeg (makes videos),
 #                     SenseVoice + Silero VAD (write down the speech); the English is written by Claude, with your API key
 #   Videos/         one folder per video: raw/ (the video) and done/ (the exports)
-# and "Caption Editor.app" in Applications: double-click it to start editing.
+# and "Bilingual Caption Editor.app" in Applications: double-click it to start editing.
 # Ready-made downloads only (nothing is compiled), each checked against its published fingerprint. About 500 MB in all.
 set -euo pipefail
 
@@ -37,7 +37,7 @@ esac
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 # 1. the editor's own files (videos and settings next to them are never touched)
-step "Downloading the Caption Editor"
+step "Downloading the Bilingual Caption Editor"
 if [ -n "${CAPTION_EDITOR_SOURCE:-}" ]; then cp -R "$CAPTION_EDITOR_SOURCE/app" "$TMP/app"
 else get "https://codeload.github.com/$REPO/tar.gz/refs/heads/main" "$TMP/src.tgz"; tar -xzf "$TMP/src.tgz" -C "$TMP" --strip-components=1; fi
 [ -f "$TMP/app/server.mjs" ] || fail "The download looks incomplete. Run the installer again."
@@ -86,7 +86,7 @@ fetch "$HF/model.int8.onnx" "$RT/models/sensevoice/model.int8.onnx" c71f0ce00bec
 fetch "$HF/tokens.txt" "$RT/models/sensevoice/tokens.txt" f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc
 fetch "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx" "$RT/models/silero_vad.onnx" 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
 
-# 6. Caption Editor.app: starts the editor in the background (if it isn't already running) and opens it in the browser
+# 6. Bilingual Caption Editor.app: starts the editor in the background (if it isn't already running) and opens it in the browser
 APPS="${CAPTION_EDITOR_APPS:-/Applications}"; [ -w "$APPS" ] || { APPS="$HOME/Applications"; mkdir -p "$APPS"; }
 LAUNCH="export PATH='$RT/bin':\$PATH CAPTION_EDITOR_HOME='$HOME_DIR' PORT=$PORT; cd '$APP_DIR'
 if ! curl -s -o /dev/null http://127.0.0.1:$PORT/presets.json; then
@@ -94,11 +94,11 @@ if ! curl -s -o /dev/null http://127.0.0.1:$PORT/presets.json; then
   for i in \$(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:$PORT/presets.json && break; sleep 0.25; done
 fi"
 { printf 'do shell script "%s"\n' "$(printf '%s' "$LAUNCH" | sed 's/\\/\\\\/g; s/"/\\"/g')"; printf 'open location "http://localhost:%s"\n' "$PORT"; } > "$TMP/launch.applescript"
-rm -rf "$APPS/Caption Editor.app"
-osacompile -o "$APPS/Caption Editor.app" "$TMP/launch.applescript"
+rm -rf "$APPS/Caption Editor.app" "$APPS/Bilingual Caption Editor.app"   # (the old name too)
+osacompile -o "$APPS/Bilingual Caption Editor.app" "$TMP/launch.applescript"
 
 step "Done!"
-echo "Open Caption Editor from Applications, or press ⌘ Space and type Caption Editor."
+echo "Open Bilingual Caption Editor from Applications, or press ⌘ Space and type Bilingual."
 echo "Your videos and exports are in: $HOME_DIR/Videos"
 echo "Open a video, then click ✨ Create captions. The first time, it asks for a Claude API key."
-[ -n "${CAPTION_EDITOR_NO_OPEN:-}" ] || open "$APPS/Caption Editor.app"
+[ -n "${CAPTION_EDITOR_NO_OPEN:-}" ] || open "$APPS/Bilingual Caption Editor.app"

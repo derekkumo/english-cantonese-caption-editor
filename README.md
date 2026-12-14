@@ -1,6 +1,6 @@
-# Caption Editor
+# Bilingual Caption Editor (English + Cantonese)
 
-Bilingual captions (English on top, Cantonese/Chinese below) for vertical videos, burned straight into the video. Runs on your own Mac: your videos never leave it.
+Bilingual captions for vertical videos: English on top, spoken Cantonese below, burned straight into the video or exported on their own for CapCut. It writes the captions for you, then you fix and style them. Runs on your own Mac: your videos never leave it (only the caption text goes to Claude for the English).
 
 ## Install (Mac)
 
@@ -13,7 +13,7 @@ Bilingual captions (English on top, Cantonese/Chinese below) for vertical videos
 
 3. Wait a few minutes while it downloads (about 500 MB). When it says **Done!**, the editor opens in your browser.
 
-After that, open **Caption Editor** from Applications (or ⌘ Space → `Caption Editor`). No password and no other setup is needed.
+After that, open **Bilingual Caption Editor** from Applications (or ⌘ Space → `Bilingual`). No password and no other setup is needed.
 
 To **update**, paste the same line again. Your videos, captions and saved look are kept.
 
@@ -50,7 +50,7 @@ Removing a video in the editor (the × in **Open video**) moves its folder to th
 
 ## Uninstall
 
-Drag `~/Caption Editor` (after saving anything you want from `Videos`) and **Caption Editor** in Applications to the Trash.
+Drag `~/Caption Editor` (after saving anything you want from `Videos`) and **Bilingual Caption Editor** in Applications to the Trash.
 
 ## What it installs
 
