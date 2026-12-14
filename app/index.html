@@ -1145,7 +1145,7 @@ document.addEventListener("fullscreenchange", redraw);
 const tl = $("#timeline"), tctx = tl.getContext("2d");
 // The timeline shows the video as it will be exported: deleted parts are gone and everything after them moves up.
 // Captions, cuts and splits keep the video's own times ("source"); TL.start/span are in timeline time.
-const TL = { start: 0, span: 20, hover: null, drag: null };
+const TL = { start: 0, span: 20, hover: null, drag: null, follow: true }; // follow: the view keeps up with playback (until you scroll it yourself)
 const RULER_Y = 4, RULER_H = 24, VID_H = 46; let BLOCK_Y = 33, BLOCK_H = 90, VID_Y = 130;
 function normCuts() {
   const m = [];
@@ -1336,7 +1336,7 @@ tl.addEventListener("pointermove", (e) => {
     tl.style.cursor = tool === "hand" ? "grab" : tool === "blade" ? CUR_BLADE : (hit && hit.part !== "body") || vEdge ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
     TL.bladeHit = tool === "blade" && (vid ? "video" : hit ? "caption" : false); return;
   }
-  if (d.kind === "pan") { if (Math.abs(p.x - d.x0) > 3) d.moved = true; TL.start = d.start0 - ((p.x - d.x0) / tlW()) * TL.span; clampView(); return; }
+  if (d.kind === "pan") { if (Math.abs(p.x - d.x0) > 3) { d.moved = true; TL.follow = false; } TL.start = d.start0 - ((p.x - d.x0) / tlW()) * TL.span; clampView(); return; }
   if (d.kind === "scrub") { seekTo(snapEdges(xt(p.x))); return; }
   if (d.kind === "vtrim") {
     if (Math.abs(p.x - d.x0) > 2) d.moved = true; if (!d.moved) return;
@@ -1384,7 +1384,7 @@ tl.addEventListener("pointerleave", () => { TL.hover = null; });
 tl.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) { const anchor = xe(tlPos(e).x); const k = Math.exp(e.deltaY * 0.01); TL.span *= k; TL.start = anchor - (anchor - TL.start) * k; }
-  else TL.start += ((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / tlW()) * TL.span;
+  else { TL.start += ((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / tlW()) * TL.span; TL.follow = false; } // you scrolled: stop following
   clampView();
 }, { passive: false });
 function zoom(k) { const anchor = toE(video.currentTime); TL.span *= k; TL.start = anchor - (anchor - TL.start) * k; clampView(); }
@@ -1432,7 +1432,7 @@ function jumpCaption(dir) {
 $("#playBtn").onclick = togglePlay;
 const PLAY_SVG = `<svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z"/></svg>`, PAUSE_SVG = `<svg viewBox="0 0 20 20"><path d="M5 3.5h3.5v13H5zM11.5 3.5H15v13h-3.5z"/></svg>`;
 $("#playBtn").innerHTML = PLAY_SVG;
-video.addEventListener("play", () => ($("#playBtn").innerHTML = PAUSE_SVG));
+video.addEventListener("play", () => { $("#playBtn").innerHTML = PAUSE_SVG; TL.follow = true; }); // play shows the playhead and follows it
 video.addEventListener("pause", () => ($("#playBtn").innerHTML = PLAY_SVG));
 $("#prevCap").onclick = () => jumpCaption(-1); $("#nextCap").onclick = () => jumpCaption(1);
 const clock = (t) => { const n = Math.round(FPS), f = Math.round(t * FPS), s = Math.floor(f / n), m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f % n).padStart(2, "0")}`; }; // mm:ss:ff, like CapCut
@@ -1448,7 +1448,7 @@ function tick() {
   const t = video.currentTime;
   // playing: the playhead runs to the middle of the timeline, then the timeline scrolls under it
   const te = toE(t);
-  if (!video.paused && !TL.drag && (te > TL.start + TL.span * 0.5 || te < TL.start)) { TL.start = te - TL.span * 0.5; clampView(); }
+  if (!video.paused && TL.follow && !TL.drag && (te > TL.start + TL.span * 0.5 || te < TL.start)) { TL.start = te - TL.span * 0.5; clampView(); }
   if (t !== lastT) redraw(); // edits redraw the video themselves; here it's only time moving
   const sig = `${t}|${TL.start}|${TL.span}|${TL.hover}|${!!TL.drag}|${selected?.id}|${tlVersion}|${tl.clientWidth}|${dur()}|${tl.clientHeight}`;
   if (sig !== lastTL) { drawTimeline(); lastTL = sig; }
