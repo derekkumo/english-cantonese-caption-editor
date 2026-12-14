@@ -218,11 +218,11 @@
   #selbar { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; font-size:13px; }
   #selbar.none > :not(#selLabel) { display:none; }
   #selLabel { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  #selLabel b { color:var(--text); font-weight:600; }
+  #selLabel b { color:#ffe39a; font-weight:600; }
   #selbar button { white-space:nowrap; }
   #center { container-type:inline-size; }
   @container (max-width: 640px) {
-    .tools .tname, .tools .kc, #selbar:not(.none) #selLabel { display:none; }
+    .tools .tname, .tools .kc, #selLabel .hintx { display:none; }
     .tools .tool { padding:6px 8px; }
   }
 
@@ -367,10 +367,6 @@
     </div>
     <div id="selbar" class="none">
       <span id="selLabel">Click a caption to select it</span>
-      <button class="small" id="setStart" title="Make the selected caption start where the playhead is">Start here</button>
-      <button class="small" id="setEnd" title="Make the selected caption end where the playhead is">End here</button>
-      <button class="small" id="ownReset" title="Put the selected caption back in the default position">Default position</button>
-      <button class="small" id="delBtn" title="Delete the selected caption (D or ⌫)">Delete</button>
     </div>
     <div class="zoom">
       <button class="ic" id="zOut" title="Zoom out (⌘ −)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
@@ -970,8 +966,7 @@ function syncSel() {
   const bar = $("#selbar"); bar.classList.toggle("none", !selected);
   if (!selected) { $("#selLabel").textContent = "Click a caption to select it"; $("#selLabel").title = ""; }
   else {
-    $("#selLabel").innerHTML = `<b>#${selected.id}</b>`; $("#selLabel").title = selected.en;
-    $("#ownReset").style.display = hasOwn(selected) ? "" : "none";
+    $("#selLabel").innerHTML = `<b>Caption ${selected.id} selected</b><span class="hintx"> · drag its edges to change timing</span>`; $("#selLabel").title = selected.en;
   }
   const p = $("#capPanel"); p.classList.toggle("off", !selected || !hasOwn(selected));
   $("#capLabel").textContent = !selected ? "Select a caption, then click “Custom position” on its card."
@@ -994,10 +989,6 @@ function setTime(which) {
   if (which === "start" ? t >= cap.end : t <= cap.start) { flash(which === "start" ? "Start has to be before the end" : "End has to be after the start"); return; }
   cap[which] = t; resort(); select(cap, false); flash(`${which === "start" ? "Start" : "End"} of #${cap.id} set to ${t.toFixed(2)} s`);
 }
-$("#setStart").onclick = () => setTime("start");
-$("#setEnd").onclick = () => setTime("end");
-$("#delBtn").onclick = () => selected && deleteCaption(selected);
-$("#ownReset").onclick = () => selected && toggleOwn(selected);
 
 // ---------- drag / resize on the video, with centre guides ----------
 let drag = null;
