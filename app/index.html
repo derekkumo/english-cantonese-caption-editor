@@ -103,10 +103,14 @@
   .bcount { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:13px; white-space:nowrap; }
   .bcount b { font-weight:600; }
   .bcount .chip { font-size:11px; color:var(--warn); border:1px solid rgba(255,159,67,.45); border-radius:20px; padding:1px 8px; }
-  .bactions { display:flex; gap:6px; }
-  button.auto { width:100%; padding:8px 10px; font-size:14px; margin-bottom:10px; }
+  .bactions { display:flex; flex-wrap:wrap; gap:6px; }
+  .bactions #origBtn { display:none; } .bactions #origBtn.has { display:block; }
+  button.addBig { width:100%; padding:8px 10px; font-size:14px; font-weight:600; margin-bottom:10px; }
+  /* before there are captions, Create captions (in the list) is the main button: Add caption steps back */
+  .boardHead.noCaps button.addBig { background:#1d1e22; color:var(--text); border:1px solid #393c43; font-weight:500; }
   .emptyBoard .bigAuto { margin:14px auto 6px; padding:10px 18px; font-size:15px; display:block; }
-  .bactions button { flex:1; font-size:12px; padding:5px 6px; white-space:nowrap; }
+  .bactions button { flex:1 1 auto; font-size:11.5px; padding:4px 6px; white-space:nowrap; }
+  .bactions { gap:4px !important; }
   .bactions button:disabled { opacity:.6; cursor:default; }
   .defRow { display:flex; gap:6px; margin-top:10px; }
   .defRow button { flex:1; font-size:12px; padding:5px 6px; white-space:nowrap; }
@@ -294,11 +298,12 @@
 
 <aside id="board">
   <div class="boardHead">
-    <button id="autoBtn" class="primary auto" title="Listens to the video and writes the English and Cantonese captions for you">✨ Create captions</button>
+    <button id="addBtn" class="primary addBig" title="Adds an empty caption where the video is paused">+ Add caption</button>
     <div class="bcount" id="boardCount"></div>
     <div class="bactions">
-      <button id="addBtn" title="Adds an empty caption where the video is paused">+ New caption</button>
+      <button id="autoBtn" title="Listens to the video again and writes new captions, replacing these">✨ Redo captions</button>
       <button id="resetPos" title="Every caption back in the default position: removes all custom positions">↺ Reset positions</button>
+      <button id="origBtn" title="Throw away the edits and go back to the captions ✨ Create captions wrote (no new charge). ⌘Z brings the edits back.">↩ Original</button>
     </div>
   </div>
   <div id="cards"></div>
@@ -631,11 +636,11 @@ function renderCards() {
   tlChanged(); updateCount();
   syncResetPos();
   const box = $("#cards"); box.innerHTML = "";
-  $("#autoBtn").textContent = caps.length ? "✨ Redo captions" : "✨ Create captions";
   $("#autoBtn").style.display = caps.length ? "" : "none";
+  $(".boardHead").classList.toggle("noCaps", !caps.length);
   $("#boardCount").style.display = $("#resetPos").style.display = caps.length ? "" : "none";
   if (!caps.length) {
-    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto">✨ Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ New caption</i>.</small></div>`;
+    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto">✨ Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ Add caption</i>.</small></div>`;
     box.querySelector(".bigAuto").onclick = createCaptions;
   }
   caps.forEach((cap) => {
@@ -1299,11 +1304,22 @@ async function createCaptions() {
   if (!caps.length) return startExport("captions");
   ask(`Replace the ${caps.length} caption${caps.length === 1 ? "" : "s"}?`, "Create captions writes new ones from the video, replacing what's there now. ⌘Z brings these back.", "Replace", () => startExport("captions"));
 }
+// the captions Create captions wrote are kept (transcript.json), so the edits can always be thrown away
+async function checkOriginal() { $("#origBtn").classList.toggle("has", (await fetch(api("/api/transcript"))).ok); }
+$("#origBtn").onclick = async () => {
+  const r = await fetch(api("/api/transcript")); if (!r.ok) return;
+  const list = await r.json();
+  ask("Go back to the original captions?", `Your edits are replaced by the ${list.length} captions ✨ Create captions wrote. Nothing is charged. ⌘Z brings your edits back.`, "Go back", () => {
+    newStep(); caps = list; selected = null;
+    renderCards(); syncSel(); saveSoon(); redraw(); makeThumbs();
+    flash("Back to the original captions · ⌘Z undoes");
+  });
+};
 async function applyCaptions() {
   const r = await fetch(api("/api/transcript")); if (!r.ok) return;
   const list = await r.json();
   newStep(); caps = list; selected = null;
-  renderCards(); syncSel(); saveSoon(); redraw(); makeThumbs();
+  renderCards(); syncSel(); saveSoon(); redraw(); makeThumbs(); checkOriginal();
   const n = caps.filter((c) => c.flag && c.flag !== ADD_EN).length, noEn = caps.filter((c) => c.flag === ADD_EN).length;
   showPop(`✓ ${caps.length} captions created`,
     noEn ? `The English for ${noEn} Cantonese line${noEn === 1 ? "" : "s"} couldn't be made: type it on the cards marked ✎. ⌘Z undoes.`
@@ -1458,7 +1474,7 @@ function openFile(f) {
   if (video.readyState >= 1) onMeta(); else video.addEventListener("loadedmetadata", onMeta, { once: true });
   if (video.readyState >= 2) onData(); else video.addEventListener("loadeddata", onData, { once: true });
   window.addEventListener("resize", drawTimeline);
-  pollExport(true); tick();
+  pollExport(true); tick(); checkOriginal();
 })();
 </script>
 </body>
