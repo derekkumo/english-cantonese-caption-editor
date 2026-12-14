@@ -159,7 +159,7 @@
 
   /* centre column */
   #center { display:flex; flex-direction:column; align-items:center; padding:10px 14px; gap:8px; min-width:0; overflow:hidden; }
-  .toolbar { display:flex; align-items:center; gap:12px; width:100%; max-width:760px; justify-content:center; flex-wrap:wrap; }
+  .toolbar { display:flex; align-items:center; gap:12px; width:100%; max-width:1100px; justify-content:center; flex-wrap:wrap; }
   .toolbar .lbl { color:var(--dim); font-size:12px; }
   .chk { display:flex; align-items:center; gap:5px; color:var(--dim); font-size:12px; cursor:pointer; user-select:none; }
   #stageBox { flex:1; min-height:0; width:100%; display:flex; align-items:center; justify-content:center; }
@@ -176,9 +176,9 @@
   #stage:fullscreen #fsHint { display:block; }
 
   /* two rows: under the video, time | play (centred under the video) | speed; on the timeline, tools | zoom */
-  #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; width:100%; max-width:760px; }
+  #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; width:100%; max-width:1100px; }
   #transport #tc { justify-self:start; } #transport #speed { justify-self:end; }
-  #tlbar { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; max-width:760px; border-top:1px solid var(--line); padding-top:8px; margin-top:-2px; }
+  #tlbar { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; max-width:1100px; border-top:1px solid var(--line); padding-top:8px; margin-top:-2px; }
   #transport svg, #tlbar svg { width:16px; height:16px; fill:currentColor; stroke:currentColor; flex:none; }
   #transport svg[fill="none"], #tlbar svg[fill="none"] { fill:none; }
   header .hbtn { display:inline-flex; align-items:center; gap:6px; }
@@ -186,7 +186,7 @@
   #zFit, header button, #saveState { white-space:nowrap; }
   #saveState { overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .tools { display:inline-flex; background:#0e0f11; border:1px solid #393c43; border-radius:8px; padding:2px; gap:2px; }
-  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:4px 8px 4px 8px; font-size:13px; color:#c2c4ca; }
+  .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
   .tools .tool svg path { stroke-width:0; } .tools #toolBlade svg path { stroke-width:1.6; } .tools #toolBlade svg path + path { stroke-width:2; }
@@ -195,19 +195,27 @@
         background:#2c2e34; border:1px solid #4a4d55; border-bottom-width:2px; border-radius:4px; font:600 10px -apple-system, sans-serif; color:#d6d7dc; margin-left:1px; }
   .tools .tool.on .kc { background:#4a3f17; border-color:#a88a35; color:#ffe39a; }
   .playctl { display:flex; align-items:center; gap:10px; }
-  #tc { font-variant-numeric: tabular-nums; font-family:ui-monospace, Menlo, monospace; font-size:13px; color:var(--text); white-space:nowrap; }
+  #tc { font-variant-numeric: tabular-nums; font-family:ui-monospace, Menlo, monospace; font-size:15px; color:var(--text); white-space:nowrap; }
   #tc .dur { color:var(--dim); }
   button.ic { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; background:none; border:1px solid transparent; color:#c2c4ca; }
   button.ic:hover { background:#24262b; color:var(--text); }
-  #playBtn { width:36px; height:36px; border-radius:50%; padding:0; display:inline-flex; align-items:center; justify-content:center; background:var(--text); color:#111; border:none; }
-  #playBtn:hover { background:#fff; } #playBtn svg { width:16px; height:16px; }
-  #speed { font-variant-numeric: tabular-nums; color:var(--accent); font-weight:600; min-width:40px; padding:3px 6px; background:#1d1e22; border:1px solid #393c43; border-radius:6px; font-size:12px; }
+  #playBtn { width:46px; height:46px; border-radius:50%; padding:0; display:inline-flex; align-items:center; justify-content:center; background:var(--text); color:#111; border:none; }
+  #playBtn:hover { background:#fff; } #playBtn svg { width:20px; height:20px; }
+  .playctl button.ic { width:36px; height:36px; } .playctl button.ic svg { width:20px; height:20px; }
+  #speed { font-variant-numeric: tabular-nums; color:var(--accent); font-weight:600; min-width:48px; padding:5px 9px; background:#1d1e22; border:1px solid #393c43; border-radius:6px; font-size:14px; }
   .zoom { display:flex; align-items:center; gap:4px; }
   .zoom button.ic { width:32px; height:32px; } .zoom button.ic svg { width:21px; height:21px; }
-  #tlWrap { width:100%; max-width:760px; }
-  #timeline { width:100%; height:96px; display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; touch-action:none; }
+  #tlWrap { width:100%; max-width:1100px; }
+  #tlGrip { flex:none; width:100%; height:12px; margin:-6px 0 -4px; cursor:row-resize; position:relative; touch-action:none; }
+  #tlGrip::before { content:""; position:absolute; left:0; right:0; top:5px; height:2px; background:transparent; transition:background .12s; }
+  #tlGrip::after { content:""; position:absolute; left:50%; top:3px; width:44px; height:6px; margin-left:-22px; border-radius:3px; background:#3a3c42; transition:background .12s; }
+  #tlGrip:hover::before, body.gripRow #tlGrip::before { background:var(--accent); }
+  #tlGrip:hover::after, body.gripRow #tlGrip::after { background:var(--accent); }
+  body.gripRow { cursor:row-resize; user-select:none; }
+  body.empty #tlGrip { visibility:hidden; }
+  #timeline { width:100%; height:var(--tlH, 150px); display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; touch-action:none; }
 
-  #selbar { display:flex; align-items:center; gap:8px; width:100%; max-width:760px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 8px; min-height:38px; }
+  #selbar { display:flex; align-items:center; gap:8px; width:100%; max-width:1100px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 10px; min-height:42px; font-size:14px; }
   #selbar.none > :not(#selLabel) { display:none; }
   #selLabel { color:var(--dim); font-size:12px; margin-right:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   #selLabel b { color:var(--text); font-weight:600; }
@@ -334,6 +342,7 @@
       <div id="fsHint">Space play / pause · Esc to leave full screen</div>
     </div>
   </div>
+  <div id="tlGrip" title="Drag up for a bigger timeline, down for a bigger video · double-click to reset"></div>
   <!-- watching the video: time, play, speed -->
   <div id="transport">
     <span id="tc">0:00.00 <span class="dur">/ 0:00.00</span></span>
@@ -871,6 +880,22 @@ document.addEventListener("mousedown", (e) => { if (dd && !dd.list.contains(e.ta
 $("#menu").addEventListener("scroll", closeDD);
 window.addEventListener("resize", closeDD);
 
+// ---------- drag the line above the play bar to make the timeline taller ----------
+(() => {
+  const KEY = "caption-editor-tlH", DEF = 150, grip = $("#tlGrip");
+  const clampH = (h) => Math.round(Math.max(110, Math.min(h, innerHeight - 48 - 380)));
+  const setH = (h, save) => { h = clampH(h); document.body.style.setProperty("--tlH", h + "px"); if (save) localStorage.setItem(KEY, h); dispatchEvent(new Event("resize")); };
+  const saved = +localStorage.getItem(KEY); if (saved) setH(saved);
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add("gripRow");
+    const y0 = e.clientY, h0 = $("#timeline").clientHeight;
+    const move = (ev) => setH(h0 + (y0 - ev.clientY), false);
+    const up = (ev) => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); document.body.classList.remove("gripRow"); setH(h0 + (y0 - ev.clientY), true); };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("dblclick", () => { localStorage.removeItem(KEY); setH(DEF, false); });
+})();
+
 // ---------- drag the caption list's edge to resize it ----------
 (() => {
   const KEY = "caption-editor-boardW", DEF = 360, grip = $("#boardGrip");
@@ -1022,7 +1047,7 @@ document.addEventListener("fullscreenchange", redraw);
 // ---------- timeline ----------
 const tl = $("#timeline"), tctx = tl.getContext("2d");
 const TL = { start: 0, span: 20, hover: null, drag: null };
-const OV_H = 14, RULER_Y = 18, RULER_H = 22, BLOCK_Y = 44, BLOCK_H = 44;
+const OV_H = 16, RULER_Y = 21, RULER_H = 24; let BLOCK_Y = 50, BLOCK_H = 90;
 const tlW = () => tl.clientWidth;
 const tx = (t) => ((t - TL.start) / TL.span) * tlW();
 const xt = (x) => TL.start + (x / tlW()) * TL.span;
@@ -1032,7 +1057,8 @@ function niceStep(span, px) { const target = span / (px / 70); for (const s of [
 const tfmt = (t, step) => { const m = Math.floor(t / 60), s = t - m * 60; return step < 1 ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${String(Math.round(s)).padStart(2, "0")}`; };
 function drawTimeline() {
   const dpr = devicePixelRatio || 1, w = tlW(), h = tl.clientHeight;
-  if (tl.width !== Math.round(w * dpr)) { tl.width = Math.round(w * dpr); tl.height = Math.round(h * dpr); }
+  if (tl.width !== Math.round(w * dpr) || tl.height !== Math.round(h * dpr)) { tl.width = Math.round(w * dpr); tl.height = Math.round(h * dpr); }
+  BLOCK_H = Math.max(40, h - BLOCK_Y - 10);
   const c = tctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const D = dur(), t = video.currentTime;
   // overview strip: whole video, the visible window, the playhead
@@ -1042,14 +1068,15 @@ function drawTimeline() {
   c.fillStyle = "#ff5a5f"; c.fillRect((t / D) * w - 1, 0, 2, OV_H);
   // ruler
   const step = niceStep(TL.span, w), minor = step / 5;
-  c.font = "11px ui-monospace, Menlo, monospace"; c.textBaseline = "top";
+  c.font = "12px ui-monospace, Menlo, monospace"; c.textBaseline = "top";
   for (let s = Math.floor(TL.start / minor) * minor; s <= TL.start + TL.span; s += minor) {
     const x = Math.round(tx(s)) + 0.5, major = Math.abs(s / step - Math.round(s / step)) < 1e-6;
     c.strokeStyle = major ? "#7d8089" : "#3d4047"; c.beginPath(); c.moveTo(x, RULER_Y + (major ? 0 : 12)); c.lineTo(x, RULER_Y + RULER_H); c.stroke();
     if (major) { c.fillStyle = "#c2c4ca"; c.fillText(tfmt(Math.max(0, s), step), x + 3, RULER_Y); }
   }
   // caption blocks
-  c.textBaseline = "middle"; c.font = "12px -apple-system, sans-serif";
+  const FS = Math.min(16, Math.max(12, Math.round(BLOCK_H / 6))), EN_F = `${FS}px -apple-system, sans-serif`, ZH_F = `${FS}px 'PingFang HK', sans-serif`;
+  c.textBaseline = "middle"; c.font = EN_F;
   for (const cap of caps) {
     if (cap.end < TL.start || cap.start > TL.start + TL.span) continue;
     const x0 = tx(cap.start), x1 = tx(cap.end), bw = Math.max(2, x1 - x0 - 1);
@@ -1059,11 +1086,11 @@ function drawTimeline() {
     c.beginPath(); c.roundRect(x0 + 0.5, BLOCK_Y + 0.5, bw, BLOCK_H, 5); c.fill(); c.stroke();
     if (bw > 14) {
       c.save(); c.beginPath(); c.rect(x0 + 4, BLOCK_Y, bw - 8, BLOCK_H); c.clip();
-      c.fillStyle = sel ? "#ffe39a" : "#d6d7dc"; c.fillText(`${cap.id}  ${cap.en}`, x0 + 6, BLOCK_Y + 14);
-      c.fillStyle = "#c2c4ca"; c.font = "12px 'PingFang HK', sans-serif"; c.fillText(cap.zh || "—", x0 + 6, BLOCK_Y + 31); c.font = "12px -apple-system, sans-serif";
+      c.fillStyle = sel ? "#ffe39a" : "#d6d7dc"; c.fillText(`${cap.id}  ${cap.en}`, x0 + 6, BLOCK_Y + BLOCK_H / 2 - FS * 0.85);
+      c.fillStyle = "#c2c4ca"; c.font = ZH_F; c.fillText(cap.zh || "—", x0 + 6, BLOCK_Y + BLOCK_H / 2 + FS * 0.85); c.font = EN_F;
       c.restore();
     }
-    if (sel) { c.fillStyle = "#ffcc4d"; c.fillRect(x0 + 1, BLOCK_Y + 12, 3, BLOCK_H - 24); c.fillRect(x1 - 4, BLOCK_Y + 12, 3, BLOCK_H - 24); }
+    if (sel) { c.fillStyle = "#ffcc4d"; const hm = BLOCK_H * 0.25; c.fillRect(x0 + 1, BLOCK_Y + hm, 3, BLOCK_H - hm * 2); c.fillRect(x1 - 4, BLOCK_Y + hm, 3, BLOCK_H - hm * 2); }
   }
   // hover line
   if (TL.hover != null && !TL.drag) {
