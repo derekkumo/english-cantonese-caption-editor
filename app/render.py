@@ -16,7 +16,7 @@ APP = Path(__file__).resolve().parent
 PROJECT = Path(sys.argv[1]).resolve()
 RAW = next(f for f in sorted((PROJECT / "raw").iterdir()) if f.suffix.lower() in (".mp4", ".mov", ".m4v") and not f.name.startswith("."))
 NAME = re.sub(r"[/\\:]+", "-", json.loads((PROJECT / ".editor/meta.json").read_text(encoding="utf8"))["name"]).strip(" .") or "Video"
-CAPS, STYLE, DONE = PROJECT / ".editor/captions.json", PROJECT / ".editor/style.json", PROJECT / "done"
+CAPS, STYLE, CUTS, DONE = PROJECT / ".editor/captions.json", PROJECT / ".editor/style.json", PROJECT / ".editor/cuts.json", PROJECT / "done"
 FONTS = json.loads((APP / "fonts.json").read_text())
 W, H = 1080, 1920
 ASCENT, DESCENT = 0.82, 0.22          # fraction of font size above / below the baseline (layout box)
@@ -114,6 +114,21 @@ def draw_caption(cap, st):
     return img
 
 
+def keep_parts(cuts, length):
+    """The stretches of the video to keep: everything outside the deleted parts (merged where they touch)."""
+    merged = []
+    for a, b in sorted((max(0.0, a), min(length, b)) for a, b in cuts):
+        if b <= a: continue
+        if merged and a <= merged[-1][1] + 0.01: merged[-1][1] = max(merged[-1][1], b)
+        else: merged.append([a, b])
+    keep, t = [], 0.0
+    for a, b in merged:
+        if a - t > 0.04: keep.append((t, a))
+        t = b
+    if length - t > 0.04: keep.append((t, length))
+    return keep, bool(merged)
+
+
 def main():
     caps = json.loads(CAPS.read_text(encoding="utf8"))
     st = json.loads(STYLE.read_text(encoding="utf8"))
@@ -129,9 +144,10 @@ def main():
     DONE.mkdir(parents=True, exist_ok=True)
     tmp = DONE / ".overlays"
     shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration",
                             "-of", "json", str(RAW)], capture_output=True, text=True, check=True).stdout
-    info = json.loads(probe); vs = info["streams"][0]
+    info = json.loads(probe); vs = next(s for s in info["streams"] if s.get("codec_type") == "video")
+    has_audio = any(s.get("codec_type") == "audio" for s in info["streams"])
     vw, vh, fps, length = vs["width"], vs["height"], vs["r_frame_rate"], float(info["format"]["duration"])
     # each caption is drawn on a 1080x1920 canvas, scaled to the video's own size if it differs, then cropped to the
     # small area it covers, so ffmpeg only blends that patch while the caption is on screen
@@ -149,6 +165,19 @@ def main():
     if overlay:  # same size, frame rate and length as the video, but a see-through background instead of the picture
         chain.insert(0, f"color=c=black@0.0:s={vw}x{vh}:r={fps}:d={length:.3f},format=rgba[bg]")
         chain = [c.replace("[0:v]", "[bg]", 1) if c.startswith("[0:v]") else c for c in chain]
+    # parts deleted in the editor: keep the rest and join it up (the captions were placed on the original times above)
+    cuts = json.loads(CUTS.read_text(encoding="utf8")) if CUTS.exists() else []
+    keep, any_cut = keep_parts(cuts, length)
+    cut_audio = any_cut and has_audio and not overlay
+    if any_cut and keep:
+        k = len(keep)
+        chain.append(f"[{prev}]split={k}" + "".join(f"[s{i}]" for i in range(k)) if k > 1 else f"[{prev}]null[s0]")
+        if cut_audio: chain.append(f"[0:a]asplit={k}" + "".join(f"[as{i}]" for i in range(k)) if k > 1 else "[0:a]anull[as0]")
+        for i, (a, b) in enumerate(keep):
+            chain.append(f"[s{i}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[t{i}]")
+            if cut_audio: chain.append(f"[as{i}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[at{i}]")
+        pairs = "".join(f"[t{i}]" + (f"[at{i}]" if cut_audio else "") for i in range(k))
+        chain.append(f"{pairs}concat=n={k}:v=1:a={1 if cut_audio else 0}[vout]" + ("[aout]" if cut_audio else "")); prev = "vout"
     (tmp / "filter.txt").write_text(";\n".join(chain))
     dest = DONE / (f"{NAME} (captions only).mov" if overlay else f"{NAME} (captioned).mp4")
     partial = dest.with_name(".partial-" + dest.name)  # renamed at the end, so a cancelled export never breaks an earlier one
@@ -160,7 +189,8 @@ def main():
         except subprocess.CalledProcessError:
             encode(["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-alpha_bits", "16", "-vendor", "apl0", "-f", "mov"])
     else:
-        encode(["-map", "0:a?", "-c:v", "h264_videotoolbox", "-b:v", "16M", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4"])
+        audio = ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"] if cut_audio else ["-map", "0:a?", "-c:a", "copy"]
+        encode([*audio, "-c:v", "h264_videotoolbox", "-b:v", "16M", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
     partial.replace(dest)
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"{len(caps)} captions -> {dest}")

@@ -191,7 +191,15 @@
   .tools .tool { display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid transparent; border-radius:6px; padding:6px 11px; font-size:14px; color:#c2c4ca; }
   .tools .tool:hover { background:#24262b; color:var(--text); }
   .tools .tool.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
-  .tools .tool svg path { stroke-width:0; } .tools #toolBlade svg path { stroke-width:1.6; } .tools #toolBlade svg path + path { stroke-width:2; }
+  .tools #toolSel svg path { stroke-width:0; } .tools #toolSplit svg path + path { stroke-width:2; }
+  .rmClip, .snapBtn { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+  .rmClip { background:#0e0f11; border:1px solid #393c43; border-radius:8px; padding:6px 10px; font-size:14px; color:#c2c4ca; }
+  .rmClip:hover { background:#24262b; color:var(--text); }
+  #tlbar .rmClip svg rect, #tlbar .rmClip svg path { fill:none; }
+  .snapBtn { color:#8b8e96; }
+  .snapBtn.on { color:#ffe39a; background:#3a3220; border-color:#8a7330; }
+  #tlbar .snapBtn svg { width:15px; height:15px; }
+  .tlLeft { display:flex; align-items:center; gap:6px; }
   /* a little keyboard key, so it's clear the letter is a key to press */
   .kc { display:inline-flex; align-items:center; justify-content:center; min-width:17px; height:17px; box-sizing:border-box; padding:0 4px; margin-left:2px;
         background:#2c2e34; border:1px solid #4a4d55; border-bottom-width:2px; border-radius:4px; font:600 10px -apple-system, sans-serif; color:#d6d7dc; margin-left:1px; }
@@ -223,8 +231,9 @@
   #selLabel b { color:#ffe39a; font-weight:600; }
   #selbar button { white-space:nowrap; }
   #center { container-type:inline-size; }
+  @container (max-width: 900px) { .tools .kc, .rmClip .kc, #selLabel .hintx { display:none; } .tools .tool { padding:6px 9px; } }
   @container (max-width: 640px) {
-    .tools .tname, .tools .kc, #selLabel .hintx { display:none; }
+    .tools .tname, .tools .kc, #selLabel .hintx, .rmClip .tname, .rmClip .kc, .snapBtn .tname { display:none; }
     .tools .tool { padding:6px 8px; }
   }
 
@@ -365,12 +374,15 @@
   <div id="tlbar">
     <div class="tools" role="radiogroup" aria-label="Timeline tool">
       <button class="tool on" id="toolSel" title="Select: click a caption to select it, drag to move or trim it"><svg viewBox="0 0 20 20"><path d="M5 2.5v13.2l3.4-3.3 2.4 5.3 2.3-1-2.4-5.2h4.8z"/></svg><span class="tname">Select</span><span class="kc">A</span></button>
-      <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
+      <button class="tool act" id="toolSplit" title="Split: cuts the selected caption in two where the playhead is (S)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="tname">Split</span><span class="kc">S</span></button>
+      <button class="tool" id="toolBlade" title="Blade: click a caption on the timeline to cut it in two there"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/><path d="M7 10h6M7 8.6v2.8M13 8.6v2.8"/></svg><span class="tname">Blade</span><span class="kc">B</span></button>
     </div>
+    <button class="rmClip" id="rmClip" title="Remove clip: deletes the selected caption and that part of the video, so the export skips it (⇧D). ⌘Z brings it back."><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="16" height="12" rx="1.5"/><path d="M2 7.5h16M2 12.5h16M6 4v3.5M10 4v3.5M14 4v3.5M6 12.5V16M10 12.5V16M14 12.5V16"/><path d="M7.5 8.5l5 3m0-3l-5 3" stroke="#ff5a5f" stroke-width="1.7"/></svg><span class="tname">Remove clip</span><span class="kc">⇧D</span></button>
     <div id="selbar" class="none">
       <span id="selLabel">Click a caption to select it</span>
     </div>
     <div class="zoom">
+      <button class="small snapBtn" id="snapBtn"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h3v7a2 2 0 0 0 4 0V3h3v7a5 5 0 0 1-10 0z"/><path d="M5 6h3M12 6h3"/></svg><span class="tname">Snap</span></button>
       <button class="ic" id="zOut" title="Zoom out (⌘ −)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
       <button class="ic" id="zIn" title="Zoom in (⌘ +)"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M8.5 5.5v6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg></button>
       <button class="small" id="zFit" title="Zoom out to see the whole video on the timeline">Whole video</button>
@@ -477,7 +489,7 @@
     <div class="step"><span class="n">1</span><h3>Open a video</h3><p><b>Open video</b> at the top left, or drag a video onto the page.</p></div>
     <div class="step"><span class="n">2</span><h3>Create captions</h3><p>Click <b>✨ Create captions</b>. It writes the English and Cantonese for you in about a minute.</p></div>
     <div class="step"><span class="n">3</span><h3>Fix the words</h3><p>Click a caption on the left and type. Check the ones marked ⚠ first.</p></div>
-    <div class="step"><span class="n">4</span><h3>Fix the timing</h3><p>Drag a caption's edges on the timeline. Press <kbd>B</kbd> to cut one in two.</p></div>
+    <div class="step"><span class="n">4</span><h3>Fix the timing</h3><p>Drag a caption's edges on the timeline. <kbd>S</kbd> splits it at the playhead. Said something twice? <kbd>⇧</kbd><kbd>D</kbd> removes the caption and that bit of video.</p></div>
     <div class="step"><span class="n">5</span><h3>Style</h3><p>Pick a look on the right. Drag the caption on the video to move it.</p></div>
     <div class="step"><span class="n">6</span><h3>Export</h3><p><b>Export</b> at the top right: the video with captions, or captions only for CapCut.</p></div>
   </div>
@@ -489,6 +501,7 @@
 const W = 1080, H = 1920, ASCENT = 0.82, DESCENT = 0.22;
 const LATIN_RE = /[A-Za-z0-9][A-Za-z0-9 '\-.,!?&:]*[A-Za-z0-9!?.]|[A-Za-z0-9]/g;
 let FONTS, PRESETS, style, caps = [], selected = null;
+let cuts = []; // parts of the video taken out: [[start, end], …] in the video's own seconds
 const multi = new Set(); // shift-click: several captions at once (holds them all, the last clicked is also `selected`)
 const isSel = (c) => !!c && (c === selected || multi.has(c));
 const $ = (s) => document.querySelector(s);
@@ -507,7 +520,7 @@ const hasOwn = (c) => !!(c?.override && Object.keys(c.override).length);
 // Undo history: a snapshot of {style, captions} before each change. A quick burst (one slider drag, one typed word,
 // one timeline drag) is one step; a discrete action (preset, delete, add) always starts its own step via newStep().
 let undoStack = [], redoStack = [], committed = null, burst = null, saveTimer, flashTimer, flashing = false;
-const snapState = () => JSON.stringify({ style, caps: clean(caps) });
+const snapState = () => JSON.stringify({ style, caps: clean(caps), cuts });
 function newStep() { if (burst) { clearTimeout(burst); burst = null; committed = snapState(); } }
 function recordChange() {
   if (!burst && committed !== null && committed !== snapState()) { undoStack.push(committed); if (undoStack.length > 300) undoStack.shift(); redoStack = []; }
@@ -518,7 +531,7 @@ function stepHistory(from, to, word) {
   if (!from.length) { flash(`Nothing to ${word}`); return; }
   to.push(snapState());
   const prev = from.pop(), st = JSON.parse(prev), selId = selected?.id;
-  style = st.style; caps = st.caps; committed = prev;
+  style = st.style; caps = st.caps; cuts = st.cuts || []; committed = prev; tlChanged();
   selected = caps.find((c) => c.id === selId) || null; multi.clear();
   syncMenu(); renderCards(); syncSel(); redraw();
   saveSoon("nohistory"); flash(word === "undo" ? "Undone · ⇧⌘Z redoes" : "Redone");
@@ -540,7 +553,8 @@ async function saveNow() {
   const [r1, r2] = await Promise.all([
     fetch(api("/api/style"), { method: "PUT", body: JSON.stringify(style) }),
     fetch(api("/api/captions"), { method: "PUT", body: JSON.stringify(clean(caps)) }),
-  ]).catch(() => [{}, {}]);
+    fetch(api("/api/cuts"), { method: "PUT", body: JSON.stringify(cuts) }),
+  ]).catch(() => [{}, {}, {}]);
   if (!(r1.ok && r2.ok)) $("#saveState").textContent = "⚠ Couldn't save: is the editor still running?";
   else if (!flashing) $("#saveState").textContent = SAVED;
   markPreset();
@@ -785,6 +799,29 @@ function setTool(t) {
   tl.style.cursor = t === "blade" ? CUR_BLADE : CUR_SELECT; redraw();
 }
 $("#toolSel").onclick = () => setTool("select"); $("#toolBlade").onclick = () => setTool("blade");
+$("#toolSplit").onclick = splitAtPlayhead; $("#rmClip").onclick = () => removeClip();
+// Split (S): the selected caption, cut in two where the playhead is (or the caption under the playhead if none is selected)
+function splitAtPlayhead() {
+  const t = video.currentTime, inside = (c) => t > c.start && t < c.end;
+  const cap = [selected, ...multi].find((c) => c && inside(c)) || current();
+  if (!cap) { flash("Move the playhead onto a caption to split it there"); return; }
+  video.pause(); splitCaption(cap, t);
+}
+// Remove clip (⇧D): delete the selected captions and take that part out of the video (a take said twice, say)
+function removeClip() {
+  const group = (multi.size > 1 ? [...multi] : selected ? [selected] : []).sort((a, b) => a.start - b.start);
+  if (!group.length) { flash("Select the caption over the part to remove first"); return; }
+  const ranges = [];
+  for (const c of group) { const last = ranges.at(-1); if (last && c.start - last[1] < 1) last[1] = Math.max(last[1], c.end); else ranges.push([c.start, c.end]); }
+  newStep();
+  ranges.forEach((r) => cuts.push([+r[0].toFixed(2), +r[1].toFixed(2)]));
+  const gone = (c) => group.includes(c) || ranges.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01);
+  const n = caps.filter(gone).length; caps = caps.filter((c) => !gone(c));
+  selected = null; multi.clear(); renumber(); makeThumbs(); syncSel(); tlChanged();
+  video.pause(); seekTo(ranges.at(-1)[1]);
+  const secs = ranges.reduce((s, [a, b]) => s + b - a, 0).toFixed(1);
+  flash(`Removed ${secs} s of video${n > 1 ? ` and ${n} captions` : ""} · ⌘Z brings it back`);
+}
 function addCaption() {
   const t = +video.currentTime.toFixed(2);
   const next = caps.find((c) => c.start > t);
@@ -1065,7 +1102,7 @@ document.addEventListener("fullscreenchange", redraw);
 // ---------- timeline ----------
 const tl = $("#timeline"), tctx = tl.getContext("2d");
 const TL = { start: 0, span: 20, hover: null, drag: null };
-const OV_H = 16, RULER_Y = 21, RULER_H = 24; let BLOCK_Y = 50, BLOCK_H = 90;
+const OV_H = 0, RULER_Y = 4, RULER_H = 24; let BLOCK_Y = 33, BLOCK_H = 90;
 const tlW = () => tl.clientWidth;
 const tx = (t) => ((t - TL.start) / TL.span) * tlW();
 const xt = (x) => TL.start + (x / tlW()) * TL.span;
@@ -1079,11 +1116,6 @@ function drawTimeline() {
   BLOCK_H = Math.max(40, h - BLOCK_Y - 10);
   const c = tctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const D = dur(), t = video.currentTime;
-  // overview strip: whole video, the visible window, the playhead
-  c.fillStyle = "#101114"; c.fillRect(0, 0, w, OV_H);
-  for (const cap of caps) { c.fillStyle = isSel(cap) ? "#ffcc4d" : cap.flag ? "#a8641f" : "#4a4d57"; c.fillRect((cap.start / D) * w, 4, Math.max(1, ((cap.end - cap.start) / D) * w - 1), OV_H - 8); }
-  c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1; c.strokeRect((TL.start / D) * w + 0.5, 0.5, (TL.span / D) * w - 1, OV_H - 1);
-  c.fillStyle = "#ff5a5f"; c.fillRect((t / D) * w - 1, 0, 2, OV_H);
   // ruler
   const step = niceStep(TL.span, w), minor = step / 5;
   c.font = "12px ui-monospace, Menlo, monospace"; c.textBaseline = "top";
@@ -1110,9 +1142,21 @@ function drawTimeline() {
     }
     if (sel) { c.fillStyle = "#ffcc4d"; const hm = BLOCK_H * 0.25; c.fillRect(x0 + 1, BLOCK_Y + hm, 3, BLOCK_H - hm * 2); c.fillRect(x1 - 4, BLOCK_Y + hm, 3, BLOCK_H - hm * 2); }
   }
+  // deleted parts of the video: dark and striped, the export leaves them out
+  for (const [a, b] of cuts) {
+    if (b < TL.start || a > TL.start + TL.span) continue;
+    const x0 = tx(a), x1 = tx(b);
+    c.save(); c.beginPath(); c.rect(x0, RULER_Y + RULER_H, x1 - x0, h - RULER_Y - RULER_H); c.clip();
+    c.fillStyle = "rgba(12,12,14,.92)"; c.fillRect(x0, 0, x1 - x0, h);
+    c.strokeStyle = "rgba(255,90,95,.35)"; c.lineWidth = 2;
+    for (let sx = x0 - h; sx < x1; sx += 12) { c.beginPath(); c.moveTo(sx, h); c.lineTo(sx + h, 0); c.stroke(); }
+    c.strokeStyle = "#ff5a5f"; c.lineWidth = 1; c.strokeRect(x0 + 0.5, RULER_Y + RULER_H + 0.5, x1 - x0 - 1, h - RULER_Y - RULER_H - 1);
+    if (x1 - x0 > 70) { c.fillStyle = "#ffb3b5"; c.font = "600 12px -apple-system, sans-serif"; c.fillText("Video removed", x0 + 8, BLOCK_Y + BLOCK_H / 2 - 9); c.font = "11px -apple-system, sans-serif"; c.fillStyle = "#c2c4ca"; c.fillText("double-click to bring back", x0 + 8, BLOCK_Y + BLOCK_H / 2 + 9); }
+    c.restore();
+  }
   // hover line
   if (TL.hover != null && !TL.drag) {
-    const x = Math.round(tx(TL.hover)) + 0.5;
+    const x = Math.round(tx(tool === "blade" ? snapPlayhead(TL.hover) : TL.hover)) + 0.5;
     if (tool === "blade" && TL.bladeHit) { // where the blade will cut
       c.strokeStyle = "#ffcc4d"; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(x, BLOCK_Y - 4); c.lineTo(x, BLOCK_Y + BLOCK_H + 4); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
     } else { c.strokeStyle = "rgba(255,255,255,.25)"; c.beginPath(); c.moveTo(x, RULER_Y); c.lineTo(x, h); c.stroke(); }
@@ -1124,6 +1168,19 @@ function drawTimeline() {
     c.fillStyle = "#ff5a5f"; c.beginPath(); c.moveTo(px - 6, RULER_Y); c.lineTo(px + 6, RULER_Y); c.lineTo(px, RULER_Y + 8); c.fill();
   }
 }
+// snapping (on unless turned off): the blade to the playhead, dragged edges to the playhead and other captions, scrubbing to caption edges
+let snapOn = localStorage.getItem("caption-editor-snap") !== "0";
+function nearest(v, pts) { let best = v, bd = 8; for (const q of pts) { const dd = Math.abs(tx(q) - tx(v)); if (dd < bd) { bd = dd; best = q; } } return best; }
+const snapPlayhead = (v) => (snapOn ? nearest(v, [video.currentTime]) : v);
+const snapEdges = (v) => (snapOn ? nearest(v, caps.flatMap((c) => [c.start, c.end])) : v);
+const snapTime = (v, skip) => (snapOn ? nearest(v, [video.currentTime, ...caps.filter((c) => c !== skip).flatMap((c) => [c.start, c.end])]) : v);
+function setSnap(on) {
+  snapOn = on; localStorage.setItem("caption-editor-snap", on ? "1" : "0");
+  const b = $("#snapBtn"); b.classList.toggle("on", on);
+  b.title = on ? "Snapping is on: the blade sticks to the playhead, and edges stick to the playhead and to other captions. Click to turn it off."
+               : "Snapping is off: everything goes exactly where you put it. Click to turn it on.";
+}
+setSnap(snapOn); $("#snapBtn").onclick = () => setSnap(!snapOn);
 function hitBlock(x, y) {
   if (y < BLOCK_Y || y > BLOCK_Y + BLOCK_H) return null;
   for (const cap of caps) {
@@ -1139,10 +1196,9 @@ const tlPos = (e) => { const r = tl.getBoundingClientRect(); return { x: e.clien
 const seekTo = (t) => { video.currentTime = Math.min(dur() - 0.01, Math.max(0, t)); };
 tl.addEventListener("pointerdown", (e) => {
   const p = tlPos(e); try { tl.setPointerCapture(e.pointerId); } catch {} video.pause(); setSpeed(1);
-  if (p.y < OV_H + 2) { const t = (p.x / tlW()) * dur(); TL.start = t - TL.span / 2; clampView(); seekTo(t); TL.drag = { kind: "overview" }; return; }
   const hit = hitBlock(p.x, p.y);
-  if (tool === "blade") { const t = xt(p.x), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
-  if (!hit) { if (p.y >= BLOCK_Y) clearSel(); seekTo(xt(p.x)); TL.drag = { kind: "scrub" }; return; }
+  if (tool === "blade") { const t = snapPlayhead(xt(p.x)), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
+  if (!hit) { if (p.y >= BLOCK_Y) clearSel(); seekTo(snapEdges(xt(p.x))); TL.drag = { kind: "scrub" }; return; }
   if (e.shiftKey) { shiftPick(hit.cap); return; }
   if (hit.part === "body" && multi.size > 1 && multi.has(hit.cap)) { // drag one of several: they all move together
     newStep(); const g = [...multi];
@@ -1161,12 +1217,11 @@ tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
   const d = TL.drag;
   if (!d) {
-    const hit = p.y < OV_H + 2 ? null : hitBlock(p.x, p.y);
+    const hit = hitBlock(p.x, p.y);
     tl.style.cursor = tool === "blade" ? CUR_BLADE : hit && hit.part !== "body" ? "ew-resize" : CUR_SELECT;
     TL.bladeHit = tool === "blade" && !!hit; return;
   }
-  if (d.kind === "overview") { const t = (p.x / tlW()) * dur(); TL.start = t - TL.span / 2; clampView(); seekTo(t); return; }
-  if (d.kind === "scrub") { seekTo(xt(p.x)); return; }
+  if (d.kind === "scrub") { seekTo(snapEdges(xt(p.x))); return; }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true;
   if (!d.moved) return;
   if (d.kind === "group") {
@@ -1174,7 +1229,7 @@ tl.addEventListener("pointermove", (e) => {
     d.items.forEach(({ c, s0, e0 }) => { c.start = +(s0 + k).toFixed(2); c.end = +(e0 + k).toFixed(2); });
     seekTo(d.cap.start + 0.02); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
   }
-  const snap = (v) => (Math.abs(tx(v) - tx(video.currentTime)) < 6 ? video.currentTime : v);
+  const snap = (v) => snapTime(v, d.cap);
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = +Math.min(cap.end - MIN, Math.max(d.min, snap(d.s0 + dt))).toFixed(2);
   if (d.kind === "end") cap.end = +Math.max(cap.start + MIN, Math.min(d.max, snap(d.e0 + dt))).toFixed(2);
@@ -1189,6 +1244,10 @@ tl.addEventListener("pointerup", () => {
   if (d?.moved) { const el = d.cap._el; if (el) { el.querySelector(".st").value = fmt(d.cap.start); el.querySelector(".en_t").value = fmt(d.cap.end); } makeThumbs(); flash(`#${d.cap.id}: ${fmt(d.cap.start)} → ${fmt(d.cap.end)} s`); }
 });
 tl.addEventListener("pointerleave", () => { TL.hover = null; });
+tl.addEventListener("dblclick", (e) => {
+  const t = xt(tlPos(e).x), i = cuts.findIndex(([a, b]) => t >= a && t <= b); if (i < 0) return;
+  newStep(); cuts.splice(i, 1); tlChanged(); saveSoon(); flash("That part of the video is back · ⌘Z removes it again");
+});
 tl.addEventListener("wheel", (e) => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) { const anchor = xt(tlPos(e).x); const k = Math.exp(e.deltaY * 0.01); TL.span *= k; TL.start = anchor - (anchor - TL.start) * k; }
@@ -1225,6 +1284,7 @@ function followCard(cap) {
   b.scrollTo({ top: Math.max(0, b.scrollTop + rel - head - (b.clientHeight - head) * 0.25), behavior: "smooth" });
 }
 function tick() {
+  if (!video.paused) { const cut = cuts.find(([a, b]) => video.currentTime >= a && video.currentTime < b - 0.02); if (cut) video.currentTime = Math.min(dur() - 0.01, cut[1]); }
   const t = video.currentTime;
   // playing: the playhead runs to the middle of the timeline, then the timeline scrolls under it
   if (!video.paused && !TL.drag && (t > TL.start + TL.span * 0.5 || t < TL.start)) { TL.start = t - TL.span * 0.5; clampView(); }
@@ -1286,6 +1346,8 @@ document.addEventListener("keydown", (e) => {
   if (key === "o") { e.preventDefault(); toggleOwn(selected || current()); return; }
   if (e.key === "=" || e.key === "+") { e.preventDefault(); zoom(1 / 1.6); return; }
   if (e.key === "-") { e.preventDefault(); zoom(1.6); return; }
+  if (e.shiftKey && (e.key === "Backspace" || e.key === "Delete" || key === "d")) { e.preventDefault(); removeClip(); return; }
+  if (key === "s") { e.preventDefault(); splitAtPlayhead(); return; }
   if ((e.key === "Backspace" || e.key === "Delete" || key === "d") && selected) { e.preventDefault(); deleteCaption(selected); return; }
   if (key === "a") { e.preventDefault(); setTool("select"); return; }
   if (key === "b") { e.preventDefault(); setTool("blade"); return; }
@@ -1313,13 +1375,15 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Previous / next caption", "Jumps to its start", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
     ["Select several", "Hold shift and click captions", [["⇧", "click"]], "edit"],
+    ["Split", "Cuts the selected caption at the playhead", [["S"]], "edit"],
     ["Blade", "Click a caption to cut it in two", [["B"]], "edit"],
     ["Delete", "The selected captions", [["D"], ["⌫"]], "edit"],
+    ["Remove clip", "Deletes the caption and that part of the video", [["⇧", "D"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
     ["Zoom the timeline", "In or out, around the playhead", [["⌘", "="], ["⌘", "-"]], "play"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { "⇧": "Several", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { "⇧": "", S: "Split", Space: "Play", F: "Faster", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "=": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - =".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
@@ -1557,6 +1621,7 @@ function openFile(f) {
   let defs;
   [FONTS, PRESETS, style, caps, defs] = await Promise.all(["/fonts.json", "/presets.json", api("/api/style"), api("/api/captions"), "/api/default-style"].map((u) => fetch(u).then((r) => r.json())));
   DEFAULT = defs.style;
+  cuts = await fetch(api("/api/cuts")).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   await loadFonts();
   syncMenu(); renderCards(); renderPresets(); syncSel();
   document.fonts.ready.then(() => { capCache.key = null; renderPresets(); redraw(); });
