@@ -141,7 +141,7 @@ function serveFile(req, res, file, type) {
     res.writeHead(206, { "content-type": type, "content-length": end - start + 1, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${stat.size}` });
     return fs.createReadStream(file, { start, end }).pipe(res);
   }
-  res.writeHead(200, { "content-type": type, "content-length": stat.size, "accept-ranges": "bytes" });
+  res.writeHead(200, { "content-type": type, "content-length": stat.size, "accept-ranges": "bytes", ...(type.startsWith("text/html") ? { "cache-control": "no-store" } : {}) });
   fs.createReadStream(file).pipe(res);
 }
 const STATIC = { "/": ["index.html", "text/html; charset=utf-8"], "/index.html": ["index.html", "text/html; charset=utf-8"],
@@ -162,6 +162,8 @@ http.createServer(async (req, res) => {
     }
 
     if (p === "/api/projects") return json(res, 200, listProjects());
+    // which version of the editor is installed: a page left open from before an update reloads itself
+    if (p === "/api/version") { let v = ""; try { v = String(fs.statSync(path.join(APP, "index.html")).mtimeMs); } catch {} return json(res, 200, { v }); }
     if (p === "/api/key" && req.method === "GET") { const k = claudeKey(); return json(res, 200, { set: !!k, end: k.slice(-4), words: claudeWords() }); }
     if (p === "/api/words" && req.method === "PUT") { fs.writeFileSync(WORDS_FILE, String((await body(req)).words || "").slice(0, 2000)); return json(res, 200, { ok: true }); }
     if (p === "/api/key" && req.method === "PUT") {
@@ -255,7 +257,9 @@ http.createServer(async (req, res) => {
     if (p === "/api/export" && req.method === "POST") {
       if (render.running) return json(res, 409, { error: "already exporting" });
       const kind = ["overlay", "captions"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "video";
-      const want = kind === "captions" ? "" : String((await body(req).catch(() => ({})))?.to || "");
+      const sent = kind === "captions" ? {} : await body(req).catch(() => ({}));
+      if (kind !== "captions" && !("to" in (sent || {}))) return json(res, 426, { error: "reload" }); // a page from before an update
+      const want = String(sent?.to || "");
       const out = want && path.isAbsolute(want) && /\.(mp4|mov)$/i.test(want) && fs.existsSync(path.dirname(want)) ? want : "";
       render = { running: true, project: pr.id, kind, log: "", file: null, path: null, out, error: null, started: Date.now(), child: null, cancelled: false };
       // its own process group, so Cancel stops ffmpeg too

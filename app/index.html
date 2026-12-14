@@ -576,6 +576,19 @@ function saveSoon(what) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 350);
 }
+// ---------- updates: a page left open from before an update reloads itself (after saving), so it never runs old code ----------
+let pageVersion = null;
+async function checkVersion() {
+  try {
+    const { v } = await (await fetch("/api/version", { cache: "no-store" })).json();
+    if (pageVersion === null) { pageVersion = v; return false; }
+    if (v && v !== pageVersion) { await saveNow().catch(() => {}); location.reload(); return true; }
+  } catch {}
+  return false;
+}
+checkVersion(); setInterval(checkVersion, 60000);
+window.addEventListener("focus", checkVersion);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
 async function saveNow() {
   clearTimeout(saveTimer); syncResetPos();
   const [r1, r2, r3] = await Promise.all([
@@ -1717,6 +1730,7 @@ async function applyCaptions() {
 }
 async function startExport(kind) {
   newStep(); await saveNow();
+  if (await checkVersion()) return; // just updated: the page reloads with the new version
   let to = null;
   if (kind !== "captions") { // the Mac's Save window: pick the folder and the name (Return keeps what's filled in)
     const c = await fetch(api(`/api/export/choose?kind=${kind}`), { method: "POST" });
@@ -1727,6 +1741,7 @@ async function startExport(kind) {
   }
   const r = await fetch(api(`/api/export?kind=${kind}`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
   if (r.status === 409) return showPop("Another export is running", "Try again when it's done.", []);
+  if (r.status === 426) return location.reload();
   if (r.ok) pollExport();
 }
 function showPop(title, sub, acts, busy) {
