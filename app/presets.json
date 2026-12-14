@@ -1,0 +1,32 @@
+{
+  "IG Modern": {
+    "en": { "font": "Quicksand", "weight": "Bold", "size": 48, "color": "#ffffff" },
+    "zh": { "font": "PingFang HK", "weight": "Semibold", "size": 44, "color": "#ffffff" },
+    "border": { "on": true, "width": 3, "color": "#000000" },
+    "shadow": { "on": false, "blur": 8, "opacity": 0.6, "x": 0, "y": 2 },
+    "box": { "on": false, "color": "#000000", "opacity": 0.55, "padding": 12, "radius": 12 },
+    "position": { "x": 0.5, "y": 0.58 },
+    "lineGap": 10,
+    "order": "en-top"
+  },
+  "Classic (first reel)": {
+    "en": { "font": "Avenir Next Condensed", "weight": "Medium", "size": 52, "color": "#ffffff" },
+    "zh": { "font": "PingFang HK", "weight": "Medium", "size": 48, "color": "#ffffff" },
+    "border": { "on": false, "width": 2, "color": "#000000" },
+    "shadow": { "on": true, "blur": 10, "opacity": 0.8, "x": 2, "y": 3 },
+    "box": { "on": false, "color": "#000000", "opacity": 0.55, "padding": 12, "radius": 12 },
+    "position": { "x": 0.5, "y": 0.47 },
+    "lineGap": 12,
+    "order": "en-top"
+  },
+  "Boxed": {
+    "en": { "font": "SF Rounded", "weight": "Semibold", "size": 46, "color": "#ffffff" },
+    "zh": { "font": "PingFang HK", "weight": "Semibold", "size": 42, "color": "#ffffff" },
+    "border": { "on": false, "width": 3, "color": "#000000" },
+    "shadow": { "on": false, "blur": 8, "opacity": 0.6, "x": 0, "y": 2 },
+    "box": { "on": true, "color": "#000000", "opacity": 0.55, "padding": 12, "radius": 12 },
+    "position": { "x": 0.5, "y": 0.72 },
+    "lineGap": 14,
+    "order": "en-top"
+  }
+}

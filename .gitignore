@@ -1,0 +1,4 @@
+.DS_Store
+app/.venv/
+app/runtime/
+*.tmp

@@ -1,0 +1,209 @@
+// Caption Editor: storyboard + timeline + style menu for bilingual burned-in captions.
+// Run: node app/server.mjs   →  http://localhost:4560   (the "Caption Editor" app does this for you)
+//
+// Everything a person makes lives in their "Caption Editor" folder (CAPTION_EDITOR_HOME, default ~/Caption Editor):
+//   Videos/<video name>/raw/<the video>        a copy of the video they opened
+//   Videos/<video name>/done/                  exports: <name> (captioned).mp4, <name> (captions only).mov
+//   Videos/<video name>/.editor/               captions.json, style.json, meta.json (the editor's own files)
+//   .settings/default-style.json               the look saved with "Save as default"
+// Export runs app/render.py; "Show in Finder" opens the done folder on the new file.
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
+
+const APP = path.dirname(fileURLToPath(import.meta.url));
+const HOME = process.env.CAPTION_EDITOR_HOME || path.join(os.homedir(), "Caption Editor");
+const VIDEOS = path.join(HOME, "Videos");
+const SETTINGS = path.join(HOME, ".settings");
+const PORT = Number(process.env.PORT || 4560);
+fs.mkdirSync(VIDEOS, { recursive: true }); fs.mkdirSync(SETTINGS, { recursive: true });
+
+const FONTS = JSON.parse(fs.readFileSync(path.join(APP, "fonts.json"), "utf8"));
+const PRESETS = JSON.parse(fs.readFileSync(path.join(APP, "presets.json"), "utf8"));
+// the renderer's own Python (made by install.sh), or the Mac's python3
+const PYTHON = [path.join(APP, ".venv/bin/python")].find((p) => fs.existsSync(p)) || "python3";
+const VIDEO_RE = /\.(mp4|mov|m4v)$/i;
+const TYPES = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime" };
+
+// the look a person saved as their default; new videos start with it, "Reset to default" returns to it
+const DEFAULT_STYLE = path.join(SETTINGS, "default-style.json");
+const readJSON = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+const defaultStyle = () => (fs.existsSync(DEFAULT_STYLE) ? readJSON(DEFAULT_STYLE) : Object.values(PRESETS)[0]);
+// Write via a temp file so a half-written JSON never replaces the real one.
+const save = (file, data) => { fs.writeFileSync(file + ".tmp", JSON.stringify(data, null, 1)); fs.renameSync(file + ".tmp", file); };
+
+// a font that isn't where fonts.json says (fonts move between macOS versions): look for the same file name
+const FONT_DIRS = ["/System/Library/Fonts", "/Library/Fonts", path.join(os.homedir(), "Library/Fonts"), "/System/Library/AssetsV2"];
+const fontCache = new Map();
+function fontPath(file) {
+  const want = file.startsWith("/") ? file : path.join(APP, file);
+  if (fs.existsSync(want)) return want;
+  if (!fontCache.has(file)) {
+    const name = path.basename(want); let found = null;
+    for (const d of FONT_DIRS) {
+      try { const hit = fs.readdirSync(d, { recursive: true }).find((f) => path.basename(String(f)) === name); if (hit) { found = path.join(d, String(hit)); break; } } catch {}
+    }
+    fontCache.set(file, found);
+  }
+  return fontCache.get(file);
+}
+
+// ---------- videos ("projects"): one folder each, id = the folder's name ----------
+const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 120 && !/[\/\\:]/.test(id) && !id.startsWith(".");
+function project(id) {
+  if (!validId(id)) return null;
+  const dir = path.join(VIDEOS, id), ed = path.join(dir, ".editor");
+  if (!fs.existsSync(path.join(ed, "meta.json"))) return null;
+  const meta = readJSON(path.join(ed, "meta.json"));
+  const raw = path.join(dir, "raw");
+  const f = fs.existsSync(raw) && fs.readdirSync(raw).find((n) => VIDEO_RE.test(n) && !n.startsWith("."));
+  return { id, name: meta.name, created: meta.created, dir, video: f && path.join(raw, f), caps: path.join(ed, "captions.json"),
+           style: path.join(ed, "style.json"), exportDir: path.join(dir, "done") };
+}
+function listProjects() {
+  return fs.readdirSync(VIDEOS).map(project).filter((p) => p?.video)
+    .map(({ id, name, created }) => ({ id, name, created })).sort((a, b) => (b.created || 0) - (a.created || 0));
+}
+// a folder name Finder shows nicely: the video's own name, made unique ("Interview", "Interview 2", …)
+function newFolderName(file) {
+  const base = file.replace(VIDEO_RE, "").replace(/[\/\\:]/g, "-").replace(/^\.+/, "").trim().slice(0, 80) || "Video";
+  let name = base, n = 2;
+  while (fs.existsSync(path.join(VIDEOS, name))) name = `${base} ${n++}`;
+  return name;
+}
+
+// ---------- exports ----------
+let render = { running: false, project: null, kind: null, log: "", file: null, error: null, started: 0, child: null, cancelled: false };
+// a short, readable reason for a failed export (the full log goes to ~/Caption Editor/.settings/last-export.log)
+function reason(log, code) {
+  if (/ffmpeg/.test(log) && /(not found|No such file|ENOENT)/.test(log)) return "ffmpeg isn't installed: run the installer again";
+  if (/No module named 'PIL'|ENOENT/.test(log)) return "the export tools aren't installed: run the installer again";
+  const font = /Font not found on this Mac: ([^.\n]+)/.exec(log); if (font) return `the font ${font[1]} isn't on this Mac: pick another font`;
+  if (/No space left/.test(log)) return "the disk is full";
+  return `error ${code}`;
+}
+
+// ---------- http ----------
+const json = (res, code, data) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
+const body = (req) => new Promise((ok, bad) => {
+  const c = []; req.on("data", (d) => c.push(d)); req.on("error", bad);
+  req.on("end", () => { try { ok(JSON.parse(Buffer.concat(c).toString())); } catch (e) { bad(e); } });
+});
+function serveFile(req, res, file, type) {
+  let stat; try { stat = fs.statSync(file); } catch { res.writeHead(404); return res.end("not found"); }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+  if (m && (m[1] || m[2])) { // the video player asks for pieces of the file
+    const start = m[1] ? Number(m[1]) : Math.max(0, stat.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+    if (start > end || start >= stat.size) { res.writeHead(416, { "content-range": `bytes */${stat.size}` }); return res.end(); }
+    res.writeHead(206, { "content-type": type, "content-length": end - start + 1, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${stat.size}` });
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { "content-type": type, "content-length": stat.size, "accept-ranges": "bytes" });
+  fs.createReadStream(file).pipe(res);
+}
+const STATIC = { "/": ["index.html", "text/html; charset=utf-8"], "/index.html": ["index.html", "text/html; charset=utf-8"],
+  "/safe-zone.png": ["safe-zone.png", "image/png"], "/fonts.json": ["fonts.json", "application/json"], "/presets.json": ["presets.json", "application/json"] };
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const p = decodeURIComponent(url.pathname);
+  const pr = project(url.searchParams.get("p") || "");
+  try {
+    if (STATIC[p]) return serveFile(req, res, path.join(APP, STATIC[p][0]), STATIC[p][1]);
+    const fm = p.match(/^\/font\/(latin|cjk)\/(.+)$/);
+    if (fm) { // only files listed in fonts.json are served
+      const spec = Object.hasOwn(FONTS[fm[1]], fm[2]) && FONTS[fm[1]][fm[2]];
+      const f = spec && fontPath(spec.file);
+      if (!f) { res.writeHead(404); return res.end(); }
+      return serveFile(req, res, f, "font/ttf");
+    }
+
+    if (p === "/api/projects") return json(res, 200, listProjects());
+    if (p === "/api/default-style" && req.method === "GET") return json(res, 200, { style: defaultStyle(), saved: fs.existsSync(DEFAULT_STYLE) });
+    if (p === "/api/default-style" && req.method === "PUT") {
+      const st = await body(req);
+      if (!st?.en || !st?.zh || !st?.position) return json(res, 400, { error: "not a style" });
+      save(DEFAULT_STYLE, st); return json(res, 200, { ok: true });
+    }
+    // Open a video: the browser streams the file here; it becomes Videos/<name>/raw/<file>, with no captions yet.
+    if (p === "/api/open" && req.method === "POST") {
+      const name = path.basename(url.searchParams.get("name") || "video.mp4").slice(0, 200);
+      if (!VIDEO_RE.test(name)) return json(res, 400, { error: "Please choose an MP4 or MOV video" });
+      const id = newFolderName(name), dir = path.join(VIDEOS, id);
+      for (const d of ["raw", "done", ".editor"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+      try { await pipeline(req, fs.createWriteStream(path.join(dir, "raw", name))); if (!req.complete) throw new Error("upload stopped"); }
+      catch { fs.rmSync(dir, { recursive: true, force: true }); return json(res, 400, { error: "The video didn't finish copying. Try again." }); }
+      save(path.join(dir, ".editor/captions.json"), []);
+      save(path.join(dir, ".editor/style.json"), defaultStyle());
+      save(path.join(dir, ".editor/meta.json"), { name: id, created: Date.now() }); // shown as its folder's name, so two "Interview"s stay apart
+      return json(res, 200, { id });
+    }
+
+    if (!pr && (p.startsWith("/api/") || p === "/video")) return json(res, 404, { error: "no such video" });
+    if (p === "/api/project" && req.method === "GET") return json(res, 200, { id: pr.id, name: pr.name });
+    if (p === "/video") return serveFile(req, res, pr.video, TYPES[path.extname(pr.video).toLowerCase()] || "video/mp4");
+    if (p === "/api/captions" && req.method === "GET") return json(res, 200, readJSON(pr.caps));
+    if (p === "/api/style" && req.method === "GET") return json(res, 200, readJSON(pr.style));
+    if (p === "/api/captions" && req.method === "PUT") {
+      const caps = await body(req);
+      if (!Array.isArray(caps)) return json(res, 400, { error: "expected a list" });
+      caps.sort((a, b) => a.start - b.start);
+      for (const c of caps) for (const k of Object.keys(c)) if (k.startsWith("_")) delete c[k];
+      save(pr.caps, caps); return json(res, 200, { ok: true });
+    }
+    if (p === "/api/style" && req.method === "PUT") { save(pr.style, await body(req)); return json(res, 200, { ok: true }); }
+
+    if (p === "/api/export" && req.method === "POST") {
+      if (render.running) return json(res, 409, { error: "already exporting" });
+      const kind = url.searchParams.get("kind") === "overlay" ? "overlay" : "video";
+      render = { running: true, project: pr.id, kind, log: "", file: null, error: null, started: Date.now(), child: null, cancelled: false };
+      // its own process group, so Cancel stops ffmpeg too
+      const child = spawn(PYTHON, [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : [])], { cwd: APP, detached: true });
+      render.child = child;
+      const onData = (d) => { render.log = (render.log + d).slice(-8000); };
+      child.stdout.on("data", onData); child.stderr.on("data", onData);
+      child.on("error", (e) => { render.log += String(e); });
+      child.on("close", (code) => {
+        render.running = false; render.child = null;
+        const m = render.log.match(/-> (.+\.(mp4|mov))/);
+        if (render.cancelled) render.error = "cancelled";
+        else if (code === 0 && m) render.file = path.basename(m[1].trim());
+        else { render.error = reason(render.log, code); fs.writeFileSync(path.join(SETTINGS, "last-export.log"), render.log); }
+        if (render.cancelled && fs.existsSync(pr.exportDir)) // a cancelled export leaves half-written files behind: tidy them
+          for (const n of fs.readdirSync(pr.exportDir)) if (n.startsWith(".partial-") || n.startsWith(".overlays")) fs.rmSync(path.join(pr.exportDir, n), { recursive: true, force: true });
+      });
+      return json(res, 200, { ok: true });
+    }
+    if (p === "/api/export/cancel" && req.method === "POST") {
+      if (render.running && render.child && render.project === pr.id) {
+        render.cancelled = true;
+        try { process.kill(-render.child.pid, "SIGTERM"); } catch { render.child.kill("SIGTERM"); }
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (p === "/api/export" && req.method === "GET") {
+      const mine = render.project === pr.id;
+      return json(res, 200, { running: render.running && mine, busy: render.running && !mine, kind: mine ? render.kind : null, file: mine ? render.file : null,
+                              error: mine ? render.error : null, seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0 });
+    }
+    if (p === "/api/reveal" && req.method === "POST") { // Finder, on the new file in the video's done folder
+      const f = render.project === pr.id && render.file && path.join(pr.exportDir, render.file);
+      if (f && fs.existsSync(f)) spawn("open", ["-R", f]); else spawn("open", [pr.exportDir]);
+      return json(res, 200, { ok: true });
+    }
+    // remove a video from the list: its whole folder (raw, done, captions) goes to the Trash, where it can be put back
+    if (p === "/api/project" && req.method === "DELETE") {
+      if (render.running && render.project === pr.id) return json(res, 409, { error: "It's exporting right now" });
+      const trash = path.join(os.homedir(), ".Trash", `${pr.id} (Caption Editor ${Date.now().toString(36)})`);
+      fs.renameSync(pr.dir, trash);
+      return json(res, 200, { ok: true });
+    }
+
+    res.writeHead(404); res.end("not found");
+  } catch (e) { json(res, 500, { error: String(e) }); }
+}).listen(PORT, "127.0.0.1", () => console.log(`Caption Editor → http://localhost:${PORT}  ·  videos in ${VIDEOS}`)); // this Mac only, not the network

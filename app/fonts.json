@@ -1,0 +1,23 @@
+{
+  "_comment": "Fonts the style menu offers. Shared by the renderer (Python/PIL) and the caption editor (browser canvas). 'var' = variable-font instance name, 'index' = face inside a .ttc. 'web' = the editor loads the file itself (needed for .ttf fonts the browser can't find by name).",
+  "latin": {
+    "Quicksand": { "file": "fonts/Quicksand.ttf", "web": true, "css": "Quicksand",
+      "weights": { "Light": { "var": "Light", "css": 300 }, "Regular": { "var": "Regular", "css": 400 }, "Medium": { "var": "Medium", "css": 500 }, "SemiBold": { "var": "SemiBold", "css": 600 }, "Bold": { "var": "Bold", "css": 700 } } },
+    "SF Rounded": { "file": "/System/Library/Fonts/SFNSRounded.ttf", "web": true, "css": "SF Rounded",
+      "weights": { "Regular": { "var": "Regular", "css": 400 }, "Medium": { "var": "Medium", "css": 500 }, "Semibold": { "var": "Semibold", "css": 600 }, "Bold": { "var": "Bold", "css": 700 }, "Heavy": { "var": "Heavy", "css": 800 } } },
+    "Avenir Next Condensed": { "file": "/System/Library/Fonts/Avenir Next Condensed.ttc", "css": "Avenir Next Condensed",
+      "weights": { "Regular": { "index": 7, "css": 400 }, "Medium": { "index": 5, "css": 500 }, "Demi Bold": { "index": 2, "css": 600 }, "Bold": { "index": 0, "css": 700 }, "Heavy": { "index": 8, "css": 800 } } },
+    "Helvetica Neue": { "file": "/System/Library/Fonts/HelveticaNeue.ttc", "css": "Helvetica Neue",
+      "weights": { "Light": { "index": 7, "css": 300 }, "Regular": { "index": 0, "css": 400 }, "Medium": { "index": 10, "css": 500 }, "Bold": { "index": 1, "css": 700 } } },
+    "DIN Condensed": { "file": "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", "web": true, "css": "DIN Condensed",
+      "weights": { "Bold": { "index": 0, "css": 700 } } }
+  },
+  "cjk": {
+    "PingFang HK": { "file": "/System/Library/Fonts/PingFang.ttc", "css": "PingFang HK",
+      "weights": { "Light": { "index": 9, "css": 300 }, "Regular": { "index": 0, "css": 400 }, "Medium": { "index": 3, "css": 500 }, "Semibold": { "index": 6, "css": 600 } } },
+    "Heiti TC": { "file": "/System/Library/Fonts/STHeiti Medium.ttc", "css": "Heiti TC",
+      "weights": { "Medium": { "index": 0, "css": 500 } } },
+    "Songti TC (serif)": { "file": "/System/Library/Fonts/Supplemental/Songti.ttc", "css": "Songti TC",
+      "weights": { "Light": { "index": 5, "css": 300 }, "Regular": { "index": 7, "css": 400 }, "Bold": { "index": 2, "css": 700 } } }
+  }
+}
