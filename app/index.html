@@ -1224,6 +1224,16 @@ function drawTimeline() {
     if (bw > 50) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = sel ? "#ffe39a" : "#b9d7ea"; c.fillText("Video", x0 + 7, VID_Y + 9); }
     c.restore();
   }
+  // dragging a piece's start edge: shade what will be trimmed off, light up what will come back
+  const D = TL.drag;
+  if (D?.kind === "vtrim" && D.side === "start" && D.moved && Math.abs(D.v - D.pc[0]) > 1e-4) {
+    const xa = tx(D.pc[0]), xv = xa + ((D.v - D.pc[0]) / TL.span) * w, l = Math.min(xa, xv), r = Math.max(xa, xv), off = D.v > D.pc[0];
+    c.save(); c.fillStyle = off ? "rgba(14,15,17,.78)" : "rgba(255,204,77,.22)"; c.fillRect(l, VID_Y, r - l, VID_H + 1);
+    if (off) { c.strokeStyle = "rgba(255,90,95,.45)"; c.lineWidth = 1; c.beginPath(); for (let x = l - VID_H; x < r; x += 7) { c.moveTo(Math.max(l, x), VID_Y + Math.max(0, l - x)); c.lineTo(Math.min(r, x + VID_H), VID_Y + VID_H - Math.max(0, x + VID_H - r)); } c.stroke(); }
+    c.fillStyle = "#ffcc4d"; c.fillRect(Math.round(xv) - 1, VID_Y - 3, 3, VID_H + 6);
+    if (r - l > 44) { c.font = "600 11px -apple-system, sans-serif"; c.fillStyle = off ? "#ff8a8d" : "#ffe39a"; c.textBaseline = "middle"; c.fillText(`${off ? "−" : "+"}${Math.abs(D.v - D.pc[0]).toFixed(2)} s`, l + 6, VID_Y + VID_H / 2); }
+    c.restore();
+  }
   // where video was deleted: a small red mark at the join
   for (const [a] of cuts) { const x = tx(a); if (x < -6 || x > w + 6) continue; c.fillStyle = "#ff5a5f"; c.beginPath(); c.moveTo(x - 5, VID_Y - 3); c.lineTo(x + 5, VID_Y - 3); c.lineTo(x, VID_Y + 4); c.fill(); }
   // hover line
@@ -1287,15 +1297,19 @@ function pickEdge(found, x, isSelected) {
 // Trim one edge of a video piece to source time v, starting from the cuts as they were when the drag began.
 // Trimming in adds the trimmed part to the deleted parts; trimming out brings back video deleted next to it.
 // Either way everything after it moves up or along, so there's never an empty gap.
+function trimLimit(d, v) { // the new edge, on a frame, kept between "2 frames left" and "all the deleted video next to it back"
+  const [a, b] = d.pc, MINP = 2 / FPS;
+  if (d.side === "end") { const after = d.cuts0.find(([x]) => Math.abs(x - b) < 1e-3); return Math.min(after ? after[1] : b, Math.max(a + MINP, q3(v))); }
+  const before = d.cuts0.find(([, y]) => Math.abs(y - a) < 1e-3); return Math.max(before ? before[0] : a, Math.min(b - MINP, q3(v)));
+}
 function trimTo(d, v) {
-  const [a, b] = d.pc, MINP = 2 / FPS; let c = d.cuts0.map((x) => [...x]);
+  const [a, b] = d.pc; let c = d.cuts0.map((x) => [...x]);
+  v = trimLimit(d, v);
   if (d.side === "end") {
     const after = c.find(([x]) => Math.abs(x - b) < 1e-3);             // deleted video right after this piece
-    v = Math.min(after ? after[1] : b, Math.max(a + MINP, q3(v))); // on a frame, but all the way to the limit
     if (v < b) c.push([v, b]); else if (after) after[0] = v;
   } else {
     const before = c.find(([, y]) => Math.abs(y - a) < 1e-3);           // deleted video right before this piece
-    v = Math.max(before ? before[0] : a, Math.min(b - MINP, q3(v)));
     if (v > a) c.push([a, v]); else if (before) before[1] = v;
   }
   cuts = c.filter(([x, y]) => y - x > 1e-3); normCuts();
@@ -1353,6 +1367,9 @@ tl.addEventListener("pointermove", (e) => {
     const dt = ((p.x - d.x0) / tlW()) * TL.span, edge = d.side === "end" ? d.pc[1] : d.pc[0];
     let v = edge + dt;
     if (snapOn && Math.abs(v - d.ph0) / TL.span * tlW() < 8) v = d.ph0; // sticks to where the playhead was
+    if (d.side === "start") { // like a caption's start: the edge follows the mouse and the clip stays where it is
+      d.v = trimLimit(d, v); seekTo(d.v); tlChanged(); tl.style.cursor = "ew-resize"; return;
+    }
     v = trimTo(d, v);
     selClip = pieces().find(([a, b]) => (d.side === "end" ? Math.abs(b - v) < 1e-3 : Math.abs(a - v) < 1e-3)) || null;
     seekTo(d.side === "end" ? v - 1 / FPS : v); tl.style.cursor = "ew-resize"; return; // shows the frame at the new edge
@@ -1378,6 +1395,10 @@ tl.addEventListener("pointerup", (e) => {
   const d = TL.drag; TL.drag = null;
   if (d?.kind === "vtrim") {
     if (!d.moved) { seekTo(xt(tlPos(e).x)); return; }
+    if (d.side === "start") { // let go: the trimmed part is taken out and the timeline closes up
+      trimTo(d, d.v); selClip = pieces().find(([a]) => Math.abs(a - d.v) < 1e-3) || null; seekTo(d.v);
+      const te = toE(d.v); if (te < TL.start || te > TL.start + TL.span) { TL.start = te - TL.span * 0.25; clampView(); }
+    }
     // captions that were only on the part just trimmed away go with it (like D on a piece)
     const gone = (c) => cuts.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01) && !d.cuts0.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01);
     const n = caps.filter(gone).length; if (n) { caps = caps.filter((c) => !gone(c)); if (selected && !caps.includes(selected)) selected = null; multi.clear(); renumber(); }
