@@ -1,5 +1,5 @@
 {
-  "_comment": "Fonts the style menu offers. Shared by the renderer (Python/PIL) and the caption editor (browser canvas). 'var' = variable-font instance name, 'index' = face inside a .ttc. 'web' = the editor loads the file itself (needed for .ttf fonts the browser can't find by name).",
+  "_comment": "Fonts the style menu offers. Shared by the renderer (Python/PIL) and the caption editor (browser canvas). 'var' = variable-font instance name, 'index' = face inside a .ttc (used if the weight's name isn't found in it). 'mac' = PostScript name macOS draws it by when there's no file Pillow can read. 'web' = the editor loads the file itself (needed for .ttf fonts the browser can't find by name).",
   "latin": {
     "Quicksand": { "file": "fonts/Quicksand.ttf", "web": true, "css": "Quicksand",
       "weights": { "Light": { "var": "Light", "css": 300 }, "Regular": { "var": "Regular", "css": 400 }, "Medium": { "var": "Medium", "css": 500 }, "SemiBold": { "var": "SemiBold", "css": 600 }, "Bold": { "var": "Bold", "css": 700 } } },
@@ -14,7 +14,7 @@
   },
   "cjk": {
     "PingFang HK": { "file": "/System/Library/Fonts/PingFang.ttc", "css": "PingFang HK",
-      "weights": { "Light": { "index": 9, "css": 300 }, "Regular": { "index": 0, "css": 400 }, "Medium": { "index": 3, "css": 500 }, "Semibold": { "index": 6, "css": 600 } } },
+      "weights": { "Light": { "index": 9, "mac": "PingFangHK-Light", "css": 300 }, "Regular": { "index": 0, "mac": "PingFangHK-Regular", "css": 400 }, "Medium": { "index": 3, "mac": "PingFangHK-Medium", "css": 500 }, "Semibold": { "index": 6, "mac": "PingFangHK-Semibold", "css": 600 } } },
     "Heiti TC": { "file": "/System/Library/Fonts/STHeiti Medium.ttc", "css": "Heiti TC",
       "weights": { "Medium": { "index": 0, "css": 500 } } },
     "Songti TC (serif)": { "file": "/System/Library/Fonts/Supplemental/Songti.ttc", "css": "Songti TC",

@@ -13,6 +13,8 @@ from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from mac_text import MacFont
+
 APP = Path(__file__).resolve().parent
 PROJECT = Path(sys.argv[1]).resolve()
 RAW = next(f for f in sorted((PROJECT / "raw").iterdir()) if f.suffix.lower() in (".mp4", ".mov", ".m4v") and not f.name.startswith("."))
@@ -40,9 +42,25 @@ def font_path(file):
 
 
 @lru_cache(None)
+def face_index(path, family, style, default):
+    """Which face of a .ttc is this family and weight: by name, because macOS updates reorder them."""
+    for i in range(200 if path.endswith(".ttc") else 0):
+        try: name = ImageFont.truetype(path, 10, index=i).getname()
+        except OSError: break
+        if name == (family, style): return i
+    return default
+
+
+@lru_cache(None)
 def font(group, family, weight, size):
     spec = FONTS[group][family]; w = spec["weights"][weight]
-    f = ImageFont.truetype(font_path(spec["file"]), size, index=w.get("index", 0))
+    try:
+        path = font_path(spec["file"])
+        f = ImageFont.truetype(path, size, index=face_index(path, spec["css"], weight, w.get("index", 0)))
+    except OSError:  # no such file on this Mac, or one Pillow can't read: macOS draws it
+        if "mac" not in w: raise
+        try: return MacFont(w["mac"], size)
+        except LookupError: raise FileNotFoundError(f"Font not found on this Mac: {family}. Pick another font in the editor.") from None
     if "var" in w:
         f.set_variation_by_name(w["var"])
     return f
@@ -91,7 +109,7 @@ def draw_caption(cap, st):
     border = st["border"]["width"] if st["border"]["on"] else 0
     placed = []
     for r, s, color, base, xc in layout(cap, st):
-        widths = [d.textlength(t, font=f) for t, f in r]
+        widths = [f.length(t) if isinstance(f, MacFont) else d.textlength(t, font=f) for t, f in r]
         placed.append((r, s, color, base, xc - sum(widths) / 2, widths))
     if st["box"]["on"]:
         b = st["box"]; pad = b["padding"]
@@ -102,8 +120,9 @@ def draw_caption(cap, st):
     for r, s, color, base, x0, widths in placed:
         x = x0
         for (t, f), w in zip(r, widths):
-            td.text((x, base), t, font=f, fill=color, anchor="ls",
-                    stroke_width=border, stroke_fill=st["border"]["color"] if border else None)
+            if isinstance(f, MacFont): f.draw(text, (x, base), t, color, border, st["border"]["color"])
+            else: td.text((x, base), t, font=f, fill=color, anchor="ls",
+                          stroke_width=border, stroke_fill=st["border"]["color"] if border else None)
             x += w
     if st["shadow"]["on"]:
         sh = st["shadow"]
