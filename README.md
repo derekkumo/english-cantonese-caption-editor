@@ -25,8 +25,18 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   English speech gets an English caption; Cantonese speech gets English on top and Cantonese below.
   Lines marked **⚠** are ones it wasn't sure about: read those first.
 - Click a caption on the left to fix its words; drag a block's edges on the timeline to change its timing.
-- Timeline tools: **A** select (click, drag to move or trim), **B** blade (click a caption to cut it in two there;
-  the words are shared out, so check both halves), **D** delete the selected caption. ⌘Z undoes anything.
+  Shift-click selects several captions, to move or delete them together.
+- Timeline tools (the shortcut letter is in each button's corner; hover for its name):
+  - **A** Select: click a caption or the video, drag to move or trim.
+  - **B** Blade: click a caption or the video to cut it there. **H** Hand: drag to look along the timeline.
+  - **S** Split at the playhead: the selected caption or video, or both when nothing is selected.
+    The words are shared out, so check both halves.
+  - **D** deletes what's selected. Said something twice? Split the video before and after it, click that piece
+    and press **D**: it's taken out of the export and the timeline closes up.
+  - **M** snapping on/off, **⇧Z** shows the whole video, ⌘+ / ⌘− zoom.
+- Moving around: **Space** play, **↑ / ↓** previous/next edit point, **← / →** one frame (with ⇧: one second).
+  The speed button next to the player (or **F**) plays at 1× to 2×, and stays at what you pick.
+- ⌘Z undoes anything. **Shortcuts** at the top lists every key.
 - Pick a look under **Presets** on the right; **Save as default** makes new videos start with your look.
 - **Export** (top right):
   - **Video with captions**: an MP4 with the captions on the video.

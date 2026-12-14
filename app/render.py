@@ -169,6 +169,7 @@ def main():
     cuts = json.loads(CUTS.read_text(encoding="utf8")) if CUTS.exists() else []
     if isinstance(cuts, dict): cuts = cuts.get("cuts", [])
     keep, any_cut = keep_parts(cuts, length)
+    if any_cut and not keep: sys.exit("Nothing left to export: every part of the video is deleted")
     cut_audio = any_cut and has_audio and not overlay
     if any_cut and keep:
         k = len(keep)

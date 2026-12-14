@@ -570,12 +570,12 @@ function saveSoon(what) {
 }
 async function saveNow() {
   clearTimeout(saveTimer); syncResetPos();
-  const [r1, r2] = await Promise.all([
+  const [r1, r2, r3] = await Promise.all([
     fetch(api("/api/style"), { method: "PUT", body: JSON.stringify(style) }),
     fetch(api("/api/captions"), { method: "PUT", body: JSON.stringify(clean(caps)) }),
     fetch(api("/api/cuts"), { method: "PUT", body: JSON.stringify({ cuts, splits: vsplits }) }),
   ]).catch(() => [{}, {}, {}]);
-  if (!(r1.ok && r2.ok)) $("#saveState").textContent = "⚠ Couldn't save: is the editor still running?";
+  if (!(r1.ok && r2.ok && r3.ok)) $("#saveState").textContent = "⚠ Couldn't save: is the editor still running?";
   else if (!flashing) $("#saveState").textContent = SAVED;
   markPreset();
 }
@@ -778,7 +778,7 @@ function shiftPick(cap) {
 function select(cap, seek, keepFocus) {
   selected = cap; multi.clear(); selClip = null; paintSel();
   if (cap && !keepFocus) cap._el?.scrollIntoView({ block: "nearest" });
-  if (cap && seek && !(video.currentTime >= cap.start && video.currentTime < cap.end)) video.currentTime = cap.start + 0.05;
+  if (cap && seek && !(video.currentTime >= cap.start && video.currentTime < cap.end)) seekTo(cap.start);
   if (cap) revealOnTimeline(cap);
   syncSel(); redraw();
 }
@@ -837,10 +837,11 @@ function splitAtPlayhead() {
   }
   // nothing selected: cut straight down through both tracks, the caption under the playhead and the video
   const cap = current(), vidOk = pieces().some(([a, b]) => t > a + 0.05 && t < b - 0.05);
-  if (!vidOk && !cap) { flash("Move the playhead into the video to split it there"); return; }
+  const capFits = !!cap && q3(t) - cap.start >= 0.2 && cap.end - q3(t) >= 0.2;
+  if (!vidOk && !capFits) { flash(cap ? "Too close to the caption's edge to cut: each part needs at least 0.2 s" : "Move the playhead into the video to split it there"); return; }
   newStep();
   if (vidOk) { vsplits.push(q3(t)); tlChanged(); }
-  const capOk = cap ? splitCaption(cap, t, true) : false;
+  const capOk = capFits ? splitCaption(cap, t, true) : false;
   saveSoon(); redraw();
   flash(vidOk && capOk ? `Split the video and caption ${cap.id} · ⌘Z undoes` : vidOk ? "Split the video · ⌘Z undoes" : `Split caption ${cap.id} · ⌘Z undoes`);
 }
@@ -852,6 +853,7 @@ function splitVideo(t) {
 // D on a selected video piece: that part of the video is taken out, its captions with it, and the timeline closes up
 function deleteClip() {
   if (!selClip) return;
+  if (pieces().length < 2) { flash("That's all that's left of the video, so it can't be deleted"); return; }
   const [a, b] = selClip; newStep();
   cuts.push([q3(a), q3(b)]); normCuts();
   vsplits = vsplits.filter((t) => t <= a || t >= b);
@@ -865,7 +867,7 @@ function addCaption() {
   const next = caps.find((c) => c.start > t);
   if ((next ? next.start : dur()) - t < 0.3) { flash("No room for a new caption here: move the playhead a little earlier"); return; }
   newStep();
-  const cap = { id: 0, start: t, end: +Math.min(t + 1.5, next ? next.start : dur()).toFixed(2), en: "New caption", zh: "", flag: "", override: {} };
+  const cap = { id: 0, start: t, end: q3(Math.min(t + 1.5, next ? next.start : dur())), en: "New caption", zh: "", flag: "", override: {} };
   caps.push(cap); renumber(); select(cap); makeThumbs();
 }
 $("#addBtn").onclick = addCaption;
@@ -1307,14 +1309,14 @@ tl.addEventListener("pointermove", (e) => {
   if (d.kind === "group") {
     const k = Math.min(d.max, Math.max(d.min, dt));
     d.items.forEach(({ c, s0, e0 }) => { c.start = q3(toS(toE(s0) + k)); c.end = q3(c.start + (e0 - s0)); });
-    seekTo(d.cap.start + 0.02); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
+    seekTo(d.cap.start); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
   }
   const snap = (v) => snapTime(v, d.cap);
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = q3(Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))));
   if (d.kind === "end") cap.end = q3(Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))));
   if (d.kind === "body") { const len = d.e0 - d.s0; const s = Math.min(d.max - len, Math.max(d.min, move(d.s0))); cap.start = q3(s); cap.end = q3(s + len); }
-  if (d.kind === "start" || d.kind === "body") seekTo(cap.start + 0.02); else seekTo(cap.end - 0.02);
+  if (d.kind === "start" || d.kind === "body") seekTo(cap.start); else seekTo(cap.end - 1 / FPS); // the end: its last frame
   tl.style.cursor = d.kind === "body" ? "grabbing" : "ew-resize";
   saveSoon();
 });
@@ -1356,6 +1358,15 @@ setSpeed(speed);
 function editPoints() {
   const pts = [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()].map(fr);
   return [...new Set(pts.map((p) => p.toFixed(4)))].map(Number).filter((p) => p < dur() - 1e-3 && !cuts.some(([a, b]) => p >= a - 1e-3 && p < b - 1e-3)).sort((a, b) => a - b);
+}
+// ← / →: one frame (⇧: one second), jumping over deleted parts the way playback does
+function stepFrames(d) {
+  video.pause(); let n = fr(fr(video.currentTime) + d);
+  const cut = cuts.find(([a, b]) => n >= a - 1e-4 && n < b - 1e-4);
+  if (cut) n = d > 0 ? cut[1] : cut[0] - 1 / FPS;
+  if (n < 0) n = cuts.find(([a]) => a <= 1e-4)?.[1] ?? 0;
+  seekTo(n);
+  const te = toE(n); if (te < TL.start || te > TL.start + TL.span) { TL.start = te - TL.span * 0.5; clampView(); }
 }
 function jumpCaption(dir) {
   const t = fr(video.currentTime), pts = editPoints();
@@ -1432,8 +1443,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); togglePlay(); return; }
   if (key === "f") { e.preventDefault(); faster(); return; }
   if (key === "p") { e.preventDefault(); toggleFull(); return; }
-  if (e.code === "ArrowLeft") { e.preventDefault(); video.pause(); seekTo(fr(video.currentTime) - (e.shiftKey ? 1 : 1 / FPS)); return; }
-  if (e.code === "ArrowRight") { e.preventDefault(); video.pause(); seekTo(fr(video.currentTime) + (e.shiftKey ? 1 : 1 / FPS)); return; }
+  if (e.code === "ArrowLeft") { e.preventDefault(); stepFrames(-(e.shiftKey ? 1 : 1 / FPS)); return; }
+  if (e.code === "ArrowRight") { e.preventDefault(); stepFrames(e.shiftKey ? 1 : 1 / FPS); return; }
   if (e.code === "ArrowUp") { e.preventDefault(); jumpCaption(-1); return; }
   if (e.code === "ArrowDown") { e.preventDefault(); jumpCaption(1); return; }
   if (key === "n") { e.preventDefault(); addCaption(); return; }
