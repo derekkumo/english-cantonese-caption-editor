@@ -1,4 +1,5 @@
 .DS_Store
-app/.venv/
-app/runtime/
+app/.venv
+app/runtime
 *.tmp
+*.part

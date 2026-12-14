@@ -81,7 +81,7 @@ let render = { running: false, project: null, kind: null, log: "", file: null, e
 // a short, readable reason for a failed export (the full log goes to ~/Caption Editor/.settings/last-export.log)
 function reason(log, code) {
   if (/ffmpeg/.test(log) && /(not found|No such file|ENOENT)/.test(log)) return "ffmpeg isn't installed: run the installer again";
-  if (/No module named 'PIL'|ENOENT/.test(log)) return "the export tools aren't installed: run the installer again";
+  if (/No module named|ENOENT|No such file or directory: .*(models|runtime)/.test(log)) return "some tools aren't installed: run the installer again";
   const font = /Font not found on this Mac: ([^.\n]+)/.exec(log); if (font) return `the font ${font[1]} isn't on this Mac: pick another font`;
   if (/No space left/.test(log)) return "the disk is full";
   return `error ${code}`;
@@ -160,17 +160,19 @@ http.createServer(async (req, res) => {
 
     if (p === "/api/export" && req.method === "POST") {
       if (render.running) return json(res, 409, { error: "already exporting" });
-      const kind = url.searchParams.get("kind") === "overlay" ? "overlay" : "video";
+      const kind = ["overlay", "captions"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "video";
       render = { running: true, project: pr.id, kind, log: "", file: null, error: null, started: Date.now(), child: null, cancelled: false };
       // its own process group, so Cancel stops ffmpeg too
-      const child = spawn(PYTHON, [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : [])], { cwd: APP, detached: true });
+      // "captions" = Create captions (transcribe.py: listen with SenseVoice, translate with Qwen); the others export
+      const args = kind === "captions" ? [path.join(APP, "transcribe.py"), pr.dir] : [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : [])];
+      const child = spawn(PYTHON, args, { cwd: APP, detached: true });
       render.child = child;
       const onData = (d) => { render.log = (render.log + d).slice(-8000); };
       child.stdout.on("data", onData); child.stderr.on("data", onData);
       child.on("error", (e) => { render.log += String(e); });
       child.on("close", (code) => {
         render.running = false; render.child = null;
-        const m = render.log.match(/-> (.+\.(mp4|mov))/);
+        const m = render.log.match(/-> (.+\.(mp4|mov|json))/);
         if (render.cancelled) render.error = "cancelled";
         else if (code === 0 && m) render.file = path.basename(m[1].trim());
         else { render.error = reason(render.log, code); fs.writeFileSync(path.join(SETTINGS, "last-export.log"), render.log); }
@@ -189,7 +191,12 @@ http.createServer(async (req, res) => {
     if (p === "/api/export" && req.method === "GET") {
       const mine = render.project === pr.id;
       return json(res, 200, { running: render.running && mine, busy: render.running && !mine, kind: mine ? render.kind : null, file: mine ? render.file : null,
-                              error: mine ? render.error : null, seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0 });
+                              error: mine ? render.error : null, seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0,
+                              progress: mine ? Number((render.log.match(/PROGRESS ([\d.]+)(?![\s\S]*PROGRESS)/) || [])[1] || 0) : 0 });
+    }
+    if (p === "/api/transcript" && req.method === "GET") { // what Create captions made; the editor puts it in place (⌘Z undoes)
+      const f = path.join(pr.dir, ".editor/transcript.json");
+      return fs.existsSync(f) ? json(res, 200, readJSON(f)) : json(res, 404, { error: "no captions made yet" });
     }
     if (p === "/api/reveal" && req.method === "POST") { // Finder, on the new file in the video's done folder
       const f = render.project === pr.id && render.file && path.join(pr.exportDir, render.file);

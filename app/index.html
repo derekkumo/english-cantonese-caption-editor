@@ -64,6 +64,7 @@
   #expPop .bar { height:4px; background:#2a2c31; border-radius:2px; margin:10px 0; overflow:hidden; }
   #expPop .bar i { display:block; height:100%; width:40%; background:var(--accent); border-radius:2px; animation:slide 1.4s ease-in-out infinite; }
   @keyframes slide { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
+  #expPop .bar.fixed i { animation:none; transition:width .5s; }
   #expPop .acts { display:flex; gap:6px; justify-content:flex-end; margin-top:10px; }
   /* small confirm dialog */
   #confirm .mbox { width:380px; padding:20px 22px; }
@@ -79,6 +80,8 @@
   .bcount b { font-weight:600; }
   .bcount .chip { font-size:11px; color:var(--warn); border:1px solid rgba(255,159,67,.45); border-radius:20px; padding:1px 8px; }
   .bactions { display:flex; gap:6px; }
+  button.auto { width:100%; padding:8px 10px; font-size:14px; margin-bottom:10px; }
+  .emptyBoard .bigAuto { margin:14px auto 6px; padding:10px 18px; font-size:15px; display:block; }
   .bactions button { flex:1; font-size:12px; padding:5px 6px; white-space:nowrap; }
   .bactions button:disabled { opacity:.6; cursor:default; }
   .defRow { display:flex; gap:6px; margin-top:10px; }
@@ -225,6 +228,7 @@
 
 <aside id="board">
   <div class="boardHead">
+    <button id="autoBtn" class="primary auto" title="Listens to the video and writes the English and Cantonese captions for you">✨ Create captions</button>
     <div class="bcount" id="boardCount"></div>
     <div class="bactions">
       <button id="addBtn" title="Adds an empty caption where the video is paused">+ New caption</button>
@@ -517,13 +521,21 @@ function redraw() {
 const fmt = (t) => t.toFixed(2);
 const thumbs = new Map(); // start time → thumbnail, so undo/redo keeps them
 const thumbOf = (cap) => thumbs.get(cap.start.toFixed(2)) || "";
-function renderCards() {
-  tlChanged();
+const ADD_EN = "✎ Add the English"; // what Create captions writes on a line it couldn't translate
+function updateCount() {
   const nFlag = caps.filter((c) => c.flag).length;
   $("#boardCount").innerHTML = `<b>${caps.length} caption${caps.length === 1 ? "" : "s"}</b>${nFlag ? `<span class="chip">⚠ ${nFlag} to double-check</span>` : ""}`;
+}
+function renderCards() {
+  tlChanged(); updateCount();
   syncResetPos();
   const box = $("#cards"); box.innerHTML = "";
-  if (!caps.length) box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b>Play the video, pause where someone starts talking, then click <i>+ New caption</i>.</div>`;
+  $("#autoBtn").textContent = caps.length ? "✨ Redo captions" : "✨ Create captions";
+  $("#autoBtn").style.display = caps.length ? "" : "none";
+  if (!caps.length) {
+    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto">✨ Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ New caption</i>.</small></div>`;
+    box.querySelector(".bigAuto").onclick = createCaptions;
+  }
   caps.forEach((cap) => {
     const el = document.createElement("div");
     el.className = "card" + (cap.flag ? " flagged" : "") + (cap === selected ? " active" : "");
@@ -534,12 +546,16 @@ function renderCards() {
         <div class="times"><input class="st" title="Starts at (seconds)" value="${fmt(cap.start)}"> → <input class="en_t" title="Ends at (seconds)" value="${fmt(cap.end)}"> sec</div>
         <textarea class="en" rows="1" placeholder="English"></textarea>
         <textarea class="zh" rows="1" placeholder="粵語 (empty = spoken in English)"></textarea>
-        ${cap.flag ? `<div class="flag">${esc(cap.flag)}<br><button class="b-ok" title="The words are right: remove the warning">✓ Looks right</button></div>` : ""}
+        ${cap.flag ? `<div class="flag">${esc(cap.flag)}${cap.flag === ADD_EN ? "" : `<br><button class="b-ok" title="The words are right: remove the warning">✓ Looks right</button>`}</div>` : ""}
         <div class="tags"></div>
       </div>`;
     el.querySelector(".en").value = cap.en; el.querySelector(".zh").value = cap.zh || "";
     el.addEventListener("click", (e) => { if (["TEXTAREA", "INPUT", "BUTTON"].includes(e.target.tagName)) return; select(cap, true); });
-    el.querySelector(".en").addEventListener("input", (e) => { cap.en = e.target.value; fit(e.target); saveSoon(); redraw(); syncSel(); });
+    el.querySelector(".en").addEventListener("input", (e) => {
+      cap.en = e.target.value; fit(e.target);
+      if (cap.flag === ADD_EN && cap.en.trim()) { cap.flag = ""; el.classList.remove("flagged"); el.querySelector(".flag")?.remove(); updateCount(); }
+      saveSoon(); redraw(); syncSel();
+    });
     el.querySelector(".zh").addEventListener("input", (e) => { cap.zh = e.target.value; fit(e.target); saveSoon(); redraw(); });
     el.querySelectorAll("textarea").forEach((t) => t.addEventListener("focus", () => select(cap, true, true)));
     const setT = (which, input) => {
@@ -1058,6 +1074,25 @@ $("#exportBtn").onclick = (e) => {
     `<div class="mi" data-kind="${k}"><span class="ic">${k === "video" ? FILM : LAYERS}</span><span class="txt"><b>${x.title}</b><small>${x.sub}</small></span></div>`).join(""),
     (it) => it.dataset.kind && startExport(it.dataset.kind));
 };
+// Create captions: listen + translate on this Mac, then put the result in place (⌘Z puts back what was there)
+EXPORTS.captions = { title: "Captions", doing: "Creating captions" };
+$("#autoBtn").onclick = createCaptions;
+function createCaptions() {
+  if (exporting) return $("#expPop").classList.add("show");
+  if (!caps.length) return startExport("captions");
+  ask(`Replace the ${caps.length} caption${caps.length === 1 ? "" : "s"}?`, "Create captions writes new ones from the video, replacing what's there now. ⌘Z brings these back.", "Replace", () => startExport("captions"));
+}
+async function applyCaptions() {
+  const r = await fetch(api("/api/transcript")); if (!r.ok) return;
+  const list = await r.json();
+  newStep(); caps = list; selected = null;
+  renderCards(); syncSel(); saveSoon(); redraw(); makeThumbs();
+  const n = caps.filter((c) => c.flag && c.flag !== ADD_EN).length, noEn = caps.filter((c) => c.flag === ADD_EN).length;
+  showPop(`✓ ${caps.length} captions created`,
+    noEn ? `The English for ${noEn} Cantonese line${noEn === 1 ? "" : "s"} couldn't be made: type it on the cards marked ✎. ⌘Z undoes.`
+      : n ? `${n} marked ⚠ to double-check: read those first. ⌘Z undoes.` : "Read through them and fix anything that's off. ⌘Z undoes.", [["popClose", "Close"]]);
+  $("#popClose").onclick = hidePop;
+}
 async function startExport(kind) {
   newStep(); await saveNow();
   const r = await fetch(api(`/api/export?kind=${kind}`), { method: "POST" });
@@ -1066,13 +1101,14 @@ async function startExport(kind) {
 }
 function showPop(title, sub, acts, busy) {
   const pop = $("#expPop");
-  pop.innerHTML = `<div class="t">${title}</div><div class="s">${sub}</div>${busy ? `<div class="bar"><i></i></div>` : ""}<div class="acts">${acts.map(([id, label, cls]) => `<button class="small ${cls || ""}" id="${id}">${label}</button>`).join("")}</div>`;
+  // busy: true = a moving bar (time unknown), a number 0–1 = how far along
+  pop.innerHTML = `<div class="t">${title}</div><div class="s">${sub}</div>${busy ? `<div class="bar${busy === true ? "" : " fixed"}"><i style="${busy === true ? "" : `width:${busy * 100}%`}"></i></div>` : ""}<div class="acts">${acts.map(([id, label, cls]) => `<button class="small ${cls || ""}" id="${id}">${label}</button>`).join("")}</div>`;
   pop.classList.add("show");
 }
 const hidePop = () => $("#expPop").classList.remove("show");
 async function cancelExport() {
   await fetch(api("/api/export/cancel"), { method: "POST" });
-  showPop("Cancelling…", "Stopping the export.", [], true);
+  showPop("Cancelling…", "Stopping…", [], true);
 }
 async function pollExport(first) {
   clearTimeout(expTimer);
@@ -1081,18 +1117,20 @@ async function pollExport(first) {
   $("#exportBtn").classList.toggle("busy", s.running);
   if (s.running) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
-    showPop(`${x.doing}… ${s.seconds}s`, "You can keep editing. Esc cancels.", [["popCancel", "Cancel · Esc"]], true);
+    if (s.kind === "captions") showPop(`${x.doing}… ${Math.round(s.progress * 100)}%`, s.progress < 0.35 ? "Listening to the video…" : "Translating the Cantonese into English…", [["popCancel", "Cancel · Esc"]], Math.max(0.03, s.progress));
+    else showPop(`${x.doing}… ${s.seconds}s`, "You can keep editing. Esc cancels.", [["popCancel", "Cancel · Esc"]], true);
     $("#popCancel").onclick = cancelExport;
     expTimer = setTimeout(pollExport, 1000); return;
   }
   if (first) return;
+  if (s.file && s.kind === "captions") return applyCaptions();
   if (s.file) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
     showPop(`✓ ${x.title} exported`, esc(s.file), [["popClose", "Close"], ["popReveal", "Show in Finder", "primary"]]);
     $("#popReveal").onclick = () => fetch(api("/api/reveal"), { method: "POST" });
     $("#popClose").onclick = hidePop;
-  } else if (s.error === "cancelled") { showPop("Export cancelled", "Nothing was saved.", []); setTimeout(hidePop, 2500); }
-  else if (s.error) { showPop("Export didn't finish", `Something went wrong (${esc(s.error)}). Try again.`, [["popClose", "Close"]]); $("#popClose").onclick = hidePop; }
+  } else if (s.error === "cancelled") { showPop(s.kind === "captions" ? "Stopped" : "Export cancelled", "Nothing was changed.", []); setTimeout(hidePop, 2500); }
+  else if (s.error) { showPop(s.kind === "captions" ? "Couldn't create captions" : "Export didn't finish", `Something went wrong (${esc(s.error)}). Try again.`, [["popClose", "Close"]]); $("#popClose").onclick = hidePop; }
 }
 
 // ---------- open a video: menu, file picker, drag and drop ----------
