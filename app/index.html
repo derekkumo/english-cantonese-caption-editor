@@ -1337,7 +1337,7 @@ $("#zFit").onclick = () => { TL.start = 0; TL.span = edur(); clampView(); };
 
 // ---------- playback ----------
 // The speed you pick stays until you change it (also after pausing, clicking the timeline or reopening the app)
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 2];
 let speed = SPEEDS.includes(+localStorage.getItem("caption-editor-speed")) ? +localStorage.getItem("caption-editor-speed") : 1;
 function setSpeed(r) {
   speed = r; video.playbackRate = r; video.defaultPlaybackRate = r; localStorage.setItem("caption-editor-speed", r);
