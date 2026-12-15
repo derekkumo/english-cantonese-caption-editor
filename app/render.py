@@ -134,6 +134,12 @@ def draw_caption(cap, st):
     return img
 
 
+_last = [-1.0]
+def progress(x):
+    """How far the export is (0 to 1), for the editor's bar: read from the log by the server."""
+    if x - _last[0] >= 0.005 or x >= 1: _last[0] = x; print(f"PROGRESS {x:.3f}", flush=True)
+
+
 def keep_parts(cuts, length):
     """The stretches of the video to keep: everything outside the deleted parts (merged where they touch)."""
     merged = []
@@ -172,7 +178,8 @@ def main():
     # each caption is drawn on a 1080x1920 canvas, scaled to the video's own size if it differs, then cropped to the
     # small area it covers, so ffmpeg only blends that patch while the caption is on screen
     inputs, chain, prev, n = [], [], "0:v", 0
-    for c in caps:
+    for j, c in enumerate(caps):
+        progress(0.1 * j / max(1, len(caps)))  # drawing the captions: the first 10%
         if not (c.get("en") or c.get("zh")) or c["end"] <= c["start"]: continue
         img = draw_caption(c, st)
         if (vw, vh) != (W, H): img = img.resize((vw, vh), Image.LANCZOS)
@@ -212,9 +219,15 @@ def main():
     dest = DONE / (f"{NAME} (captions only).mov" if overlay else f"{NAME} (captioned).mp4")
     if "--out" in sys.argv: dest = Path(sys.argv[sys.argv.index("--out") + 1])  # where the person chose to save it
     partial = dest.with_name(".partial-" + dest.name)  # renamed at the end, so a cancelled export never breaks an earlier one
+    total = sum(b - a for a, b in keep) if any_cut else length  # how long the finished video is
     def encode(enc):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(RAW), *inputs, "-/filter_complex", str(tmp / "filter.txt"),
-                        "-map", f"[{prev}]", *enc, str(partial)], check=True)
+        cmd = ["ffmpeg", "-v", "error", "-y", "-nostats", "-progress", "pipe:1", "-i", str(RAW), *inputs,
+               "-/filter_complex", str(tmp / "filter.txt"), "-map", f"[{prev}]", *enc, str(partial)]
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as p:
+            for line in p.stdout:  # "out_time_us=12345678": how much of the finished video is made
+                if line.startswith("out_time_us=") and line.strip()[12:].isdigit():
+                    progress(0.1 + 0.89 * min(1.0, int(line.strip()[12:]) / 1e6 / max(total, 0.1)))
+        if p.returncode: raise subprocess.CalledProcessError(p.returncode, cmd)
     if overlay:  # ProRes 4444 keeps the transparency; the Mac's hardware encoder is ~4x faster, the software one works everywhere
         try: encode(["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra", "-f", "mov"])
         except subprocess.CalledProcessError:
@@ -223,6 +236,7 @@ def main():
         audio = ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"] if cut_audio else ["-map", "0:a?", "-c:a", "copy"]
         encode([*audio, "-c:v", "h264_videotoolbox", "-b:v", "16M", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"])
     partial.replace(dest)
+    progress(1.0)
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"{len(caps)} captions -> {dest}")
 

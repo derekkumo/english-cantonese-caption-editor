@@ -1764,7 +1764,10 @@ async function pollExport(first) {
   if (s.running) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
     if (s.kind === "captions") showPop(`${x.doing}… ${Math.round(s.progress * 100)}%`, s.progress < 0.35 ? "Listening to the video…" : "Claude is writing the English…", [["popCancel", "Cancel · Esc"]], Math.max(0.03, s.progress));
-    else showPop(`${x.doing}… ${s.seconds}s`, "You can keep editing. Esc cancels.", [["popCancel", "Cancel · Esc"]], true);
+    else { // a real percentage, and roughly how long is left once that can be told
+      const left = s.progress > 0.15 && s.seconds > 3 ? Math.max(1, Math.round((s.seconds * (1 - s.progress)) / s.progress)) : null;
+      showPop(`${x.doing}… ${Math.round(s.progress * 100)}%`, `${left ? `About ${left < 60 ? `${left} s` : `${Math.round(left / 60)} min`} left. ` : ""}You can keep editing. Esc cancels.`, [["popCancel", "Cancel · Esc"]], Math.max(0.02, s.progress));
+    }
     $("#popCancel").onclick = cancelExport;
     expTimer = setTimeout(pollExport, 1000); return;
   }
