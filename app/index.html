@@ -183,6 +183,26 @@
   #stage:fullscreen video, #stage:fullscreen canvas, #stage:fullscreen img { left:50%; width:auto; height:100vh; aspect-ratio:9/16; transform:translateX(-50%); }
   #fsHint { display:none; position:absolute; top:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.6); color:#fff; padding:4px 10px; border-radius:6px; font-size:12px; pointer-events:none; transition:opacity .6s; }
   #stage:fullscreen #fsHint { display:block; }
+  #fsBar { display:none; position:absolute; left:0; right:0; bottom:0; z-index:5; padding:40px 28px 16px; color:#fff;
+           background:linear-gradient(transparent, rgba(0,0,0,.75)); opacity:0; transition:opacity .25s; }
+  #stage:fullscreen #fsBar { display:block; }
+  #stage.fsShow #fsBar { opacity:1; }
+  #stage:fullscreen:not(.fsShow) { cursor:none; }
+  #fsSeek { padding:8px 0; cursor:pointer; touch-action:none; }
+  #fsTrack { position:relative; height:5px; background:rgba(255,255,255,.28); border-radius:3px; transition:height .12s; }
+  #fsSeek:hover #fsTrack, #fsSeek.drag #fsTrack { height:8px; }
+  #fsFill { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--accent); border-radius:3px; }
+  #fsKnob { position:absolute; top:50%; width:15px; height:15px; margin:-7.5px 0 0 -7.5px; background:#fff; border-radius:50%; box-shadow:0 1px 4px #0009; transform:scale(0); transition:transform .12s; }
+  #fsSeek:hover #fsKnob, #fsSeek.drag #fsKnob { transform:scale(1); }
+  #fsBar .fsRow { display:flex; align-items:center; gap:14px; margin-top:6px; }
+  #fsBar button { background:none; border:none; color:#fff; padding:4px; display:inline-flex; align-items:center; cursor:pointer; border-radius:6px; }
+  #fsBar button:hover { background:rgba(255,255,255,.15); }
+  #fsBar svg { width:22px; height:22px; fill:currentColor; }
+  #fsBar svg[fill="none"] { fill:none; }
+  #fsTime { font:500 14px ui-monospace, Menlo, monospace; font-variant-numeric:tabular-nums; }
+  #fsTime .dur { opacity:.65; }
+  #fsBar .fsGap { flex:1; }
+  #fsSpeed { font:600 14px -apple-system, sans-serif; min-width:44px; justify-content:center; }
 
   /* two rows: under the video, time | play (centred under the video) | speed; on the timeline, tools | zoom */
   #transport { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px; width:100%; max-width:1100px; }
@@ -199,12 +219,12 @@
   .tdiv { width:1px; align-self:stretch; background:#393c43; margin:4px 4px; }
   .tools #toolSel svg path { stroke-width:0; }
   /* CapCut-style icon buttons: the shortcut letter sits small in the corner, the name and key show on hover */
-  #tlbar .ib { position:relative; flex:none; width:38px; height:33px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+  #tlbar .ib, #transport .ib { position:relative; flex:none; width:38px; height:33px; padding:0; display:inline-flex; align-items:center; justify-content:center;
                background:none; border:1px solid transparent; border-radius:6px; color:#c2c4ca; }
-  #tlbar .ib:hover { background:#24262b; color:var(--text); }
-  #tlbar .ib:active { transform:translateY(1px); }
+  #tlbar .ib:hover, #transport .ib:hover { background:#24262b; color:var(--text); }
+  #tlbar .ib:active, #transport .ib:active { transform:translateY(1px); }
   #tlbar .ib.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
-  #tlbar .ib > svg { width:20px; height:20px; transform:translate(-3px,-2px); }
+  #tlbar .ib > svg, #transport .ib > svg { width:20px; height:20px; transform:translate(-3px,-2px); }
   #toolSplit > svg path { fill:none; } #toolSplit > svg path + path { stroke-width:2; }
   #zFit > svg { transform:translate(-4px,-2px); }
   .ib .k { position:absolute; right:3px; bottom:2px; font:600 10.5px/1 -apple-system, sans-serif; color:#9a9da5; pointer-events:none; }
@@ -227,7 +247,9 @@
   #playBtn { width:40px; height:40px; border-radius:50%; padding:0; display:inline-flex; align-items:center; justify-content:center; background:var(--text); color:#111; border:none; }
   #playBtn:hover { background:#fff; } #playBtn svg { width:17px; height:17px; }
   .playctl button.ic { width:31px; height:31px; } .playctl button.ic svg { width:17px; height:17px; }
-  #speedWrap { position:relative; justify-self:end; }
+  .rctl { justify-self:end; display:flex; align-items:center; gap:6px; }
+  #speedWrap { position:relative; }
+  #transport #fsBtn > svg { stroke:currentColor; transform:translate(-3px,-1px); }
   #speed { display:inline-flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums; color:#d6d7dc; font-weight:600; padding:5px 8px 5px 9px; background:#1d1e22; border:1px solid #393c43; border-radius:7px; font-size:13px; }
   #speed:hover, #speed.open { background:#26282d; border-color:#5a5d66; color:var(--text); }
   #speed.fast { color:#ffe39a; border-color:#8a7330; background:#3a3220; }
@@ -369,7 +391,6 @@
 <main id="center">
   <div class="toolbar">
     <label class="chk"><input type="checkbox" id="safeChk"> Safe zone</label>
-    <button class="small" id="fsBtn" title="Preview full screen (P) · Esc to leave">⛶ Full screen</button>
   </div>
   <div id="stageBox">
     <div id="stage">
@@ -378,7 +399,17 @@
       <canvas id="overlay" width="1080" height="1920"></canvas>
       <div id="ownBadge"></div>
       <div id="welcome"><b>Open a video to start</b><span>Drag a video here, or</span><button class="primary" id="welcomeOpen">Open a video</button></div>
-      <div id="fsHint">Space play / pause · Esc to leave full screen</div>
+      <div id="fsHint">Move the mouse for controls · Space play / pause · Esc to leave</div>
+      <div id="fsBar">
+        <div id="fsSeek" title="Click or drag to move through the video"><div id="fsTrack"><i id="fsFill"></i><b id="fsKnob"></b></div></div>
+        <div class="fsRow">
+          <button id="fsPlay" title="Play / pause (Space)"></button>
+          <span id="fsTime"></span>
+          <span class="fsGap"></span>
+          <button id="fsSpeed" title="Playback speed: click for the next">1×</button>
+          <button id="fsExit" title="Leave full screen (Esc)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4"/></svg></button>
+        </div>
+      </div>
     </div>
   </div>
   <div id="tlGrip" title="Drag up for a bigger timeline, down for a bigger video · double-click to reset"></div>
@@ -390,9 +421,12 @@
       <button id="playBtn" title="Play / pause (Space)"></button>
       <button class="ic" id="nextCap" title="Next edit point: the start or end of a caption or video piece (↓)"><svg viewBox="0 0 20 20"><path d="M13 4h2v12h-2zM4 4v12l8-6z"/></svg></button>
     </div>
+    <div class="rctl">
     <div id="speedWrap">
       <button id="speed" aria-haspopup="menu" title="Playback speed (F plays faster until you pause)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0"/><path d="M10 11.5l3.6-3.8"/><circle cx="10" cy="11.5" r="1.1" fill="currentColor" stroke="none"/></svg><span id="speedVal">1×</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l4-4 4 4"/></svg></button>
       <div id="speedMenu" role="menu" hidden><div class="smHead">Playback speed</div></div>
+    </div>
+    <button class="ib" id="fsBtn" aria-label="Full screen (P)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"/></svg><span class="k">P</span><span class="tip">Full screen<span class="kc">P</span></span></button>
     </div>
   </div>
   <!-- editing the timeline: tools, zoom -->
@@ -1160,7 +1194,37 @@ function toggleFull() {
   else { $("#stage").requestFullscreen(); const h = $("#fsHint"); h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 2500); }
 }
 $("#fsBtn").onclick = toggleFull;
-document.addEventListener("fullscreenchange", redraw);
+// in full screen: the controls show when the mouse moves (always while paused or while dragging the bar), and hide 2 s after
+let fsTimer = null, fsDrag = false;
+function fsWake() {
+  if (!document.fullscreenElement) return;
+  $("#stage").classList.add("fsShow"); clearTimeout(fsTimer);
+  fsTimer = setTimeout(() => { if (!video.paused && !fsDrag && !$("#fsBar").matches(":hover")) $("#stage").classList.remove("fsShow"); else fsWake(); }, 2000);
+}
+$("#stage").addEventListener("mousemove", fsWake);
+document.addEventListener("fullscreenchange", () => { redraw(); $("#stage").classList.remove("fsShow"); if (document.fullscreenElement) fsWake(); });
+video.addEventListener("pause", fsWake); video.addEventListener("play", fsWake);
+// the bar shows the video as it will be exported (deleted parts left out), like the timeline
+function fsSeekTo(e) {
+  const r = $("#fsTrack").getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  seekTo(toS(Math.min(f * edur(), edur() - 1 / FPS)));
+}
+$("#fsSeek").addEventListener("pointerdown", (e) => { e.preventDefault(); fsDrag = true; $("#fsSeek").classList.add("drag"); $("#fsSeek").setPointerCapture(e.pointerId); fsSeekTo(e); fsWake(); });
+$("#fsSeek").addEventListener("pointermove", (e) => { if (fsDrag) fsSeekTo(e); });
+const fsEnd = () => { fsDrag = false; $("#fsSeek").classList.remove("drag"); fsWake(); };
+$("#fsSeek").addEventListener("pointerup", fsEnd); $("#fsSeek").addEventListener("pointercancel", fsEnd);
+$("#fsPlay").onclick = () => { togglePlay(); fsWake(); };
+$("#fsExit").onclick = () => document.exitFullscreen();
+$("#fsSpeed").onclick = () => { setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]); fsWake(); };
+let fsLast = "";
+function fsUpdate(t) {
+  if (!document.fullscreenElement) return;
+  const f = Math.min(1, toE(t) / Math.max(edur(), 0.001)), sig = `${f.toFixed(4)}|${video.paused}|${video.playbackRate}`;
+  if (sig === fsLast) return; fsLast = sig;
+  $("#fsFill").style.width = `${f * 100}%`; $("#fsKnob").style.left = `${f * 100}%`;
+  $("#fsTime").innerHTML = `${clock(toE(t))} <span class="dur">/ ${clock(edur())}</span>`;
+  $("#fsPlay").innerHTML = video.paused ? PLAY_SVG : PAUSE_SVG; $("#fsSpeed").textContent = `${video.playbackRate}×`;
+}
 
 // ---------- timeline ----------
 const tl = $("#timeline"), tctx = tl.getContext("2d");
@@ -1522,6 +1586,7 @@ function tick() {
   if (sig !== lastTL) { drawTimeline(); lastTL = sig; }
   const ck = `${clock(toE(t))} <span class="dur">/ ${clock(edur())}</span>`;
   if (ck !== lastClock) { $("#tc").innerHTML = ck; lastClock = ck; }
+  fsUpdate(t);
   lastT = t;
   const cap = current();
   if (cap !== lastCap) { // the card under the playhead gets a red bar; while playing, the list scrolls to keep it in view
