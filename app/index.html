@@ -57,7 +57,7 @@
   body.empty .boardHead, body.empty #transport, body.empty #tlbar, body.empty #tlWrap, body.empty #selbar, body.empty #center > .toolbar { visibility:hidden; }
   body.empty #menu > * { display:none; }
   body.empty #menu::before { content:"The caption style settings appear here once a video is open."; display:block; padding:24px 18px; color:var(--dim); font-size:13px; line-height:1.5; }
-  .emptyBoard { color:var(--dim); text-align:center; padding:28px 16px; line-height:1.6; }
+  .emptyBoard { color:var(--dim); text-align:center; padding:28px 16px; line-height:1.6; font-size:14.5px; }
   .emptyBoard b { color:var(--text); display:block; margin-bottom:4px; }
   .curName { color:var(--dim); font-size:13px; max-width:260px; min-width:90px; flex-shrink:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .curName b { color:var(--text); font-weight:500; }
@@ -129,7 +129,8 @@
   button.addBig { width:100%; padding:8px 10px; font-size:14px; font-weight:600; margin-bottom:10px; }
   /* before there are captions, Create captions (in the list) is the main button: Add caption steps back */
   .boardHead.noCaps button.addBig { background:#1d1e22; color:var(--text); border:1px solid #393c43; font-weight:500; }
-  .emptyBoard .bigAuto { margin:14px auto 6px; padding:10px 18px; font-size:15px; display:block; }
+  .emptyBoard small { display:block; margin-top:18px; font-size:13px; }
+  .emptyBoard .bigAuto { margin:14px auto 18px; padding:10px 18px; font-size:15px; display:block; }
   /* small tiles: icon on top, the name (up to two lines) below, all three the same size */
   .bactions { display:grid !important; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:6px !important; }
   .bactions button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:11.5px; line-height:1.25; padding:6px 4px; white-space:normal; text-align:center; min-height:48px; }
@@ -238,7 +239,7 @@
   #zFit > svg { transform:none; }
   .ib .k { position:absolute; right:3px; bottom:2px; font:600 10.5px/1 -apple-system, sans-serif; color:#9a9da5; pointer-events:none; }
   .ib.on .k { color:#e6c766; }
-  .ib .tip { display:none; position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%); z-index:30; align-items:center; gap:3px;
+  .ib .tip, .lb .tip { display:none; position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%); z-index:30; align-items:center; gap:3px;
              background:#2c2e34; border:1px solid #4a4d55; border-radius:6px; padding:4px 7px; color:#e6e6e9; font-size:12px; font-weight:500; white-space:nowrap; pointer-events:none; box-shadow:0 4px 14px #0008; }
   .ib .tip .kc { margin-left:4px; } .ib .tip .kc + .kc { margin-left:1px; }
   .ib:hover .tip { display:flex; }
@@ -269,7 +270,20 @@
   #speedMenu button:hover { background:#3a3c43; }
   #speedMenu button.on { color:#ffe39a; } #speedMenu button.on::after { content:"✓"; }
   #speedMenu button small { color:#9a9da5; font-size:11px; margin-left:8px; }
-  .zoom { display:flex; align-items:center; gap:2px; }
+  .zoom { display:flex; align-items:center; gap:2px; flex:none; }
+  /* view settings: smaller than the tool buttons, icon + word (only the icon when the bar is short of room) */
+  #tlbar .lb { position:relative; flex:none; height:26px; display:inline-flex; align-items:center; gap:5px; padding:0 8px 0 6px; background:none; border:1px solid transparent; border-radius:6px; color:#a9acb3; font:500 12px -apple-system, sans-serif; white-space:nowrap; }
+  #tlbar .lb:hover { background:#24262b; color:var(--text); }
+  #tlbar .lb > svg { width:16px; height:16px; stroke:currentColor; fill:none; }
+  #tlbar .lb.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
+  #tlbar .lb:hover .tip { display:flex; }
+  #tlbar .lb .tip { display:none; }
+  #tlbar.compact .lb .lt { display:none; }
+  #tlbar.compact .lb { padding:0 5px; }
+  #tlbar #zOut, #tlbar #zIn { width:30px; height:30px; }
+  #tlbar #zOut > svg, #tlbar #zIn > svg { transform:none; width:18px; height:18px; }
+  #zSlider { width:80px; margin:0 1px; accent-color:var(--accent); cursor:pointer; }
+  #tlbar.compact #zSlider { width:60px; }
   #tlWrap { width:100%; max-width:1100px; }
   #tlGrip { flex:none; width:100%; height:12px; margin:-6px 0 -4px; cursor:row-resize; position:relative; touch-action:none; }
   #tlGrip::before { content:""; position:absolute; left:0; right:0; top:5px; height:2px; background:transparent; transition:background .12s; }
@@ -280,7 +294,7 @@
   body.empty #tlGrip { visibility:hidden; }
   #timeline { width:100%; height:var(--tlH, 185px); display:block; background:var(--panel); border:1px solid var(--line); border-radius:8px; touch-action:none; }
 
-  #selbar { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; font-size:13px; }
+  #selbar { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-start; padding-left:8px; overflow:hidden; white-space:nowrap; flex-wrap:wrap; gap:6px; font-size:13px; }
   #selbar.none > :not(#selLabel) { display:none; }
   #selLabel { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   #selLabel b { color:#ffe39a; font-weight:600; }
@@ -450,14 +464,15 @@
     <button class="ib" id="toolSplit" aria-label="Split (S)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3.5v12H7M13 4h3.5v12H13"/><path d="M10 1.5v17" stroke-width="2"/></svg><span class="k">S</span><span class="tip">Split at the playhead<span class="kc">S</span></span></button>
     <button class="ib off" id="toolDel" aria-label="Delete (D)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13M8 5.5V3.8h4v1.7M5.2 5.5l.8 11h8l.8-11M8.4 8.5v5M11.6 8.5v5"/></svg><span class="k">D</span><span class="tip">Delete what's selected<span class="kc">D</span></span></button>
     <div id="selbar" class="none">
-      <span id="selLabel">Click a caption or the video to select it</span>
+      <span id="selLabel">Click a caption or clip to select it</span>
     </div>
     <div class="zoom">
-      <button class="ib" id="snapBtn" aria-label="Snap (M)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h3v7a2 2 0 0 0 4 0V3h3v7a5 5 0 0 1-10 0z"/><path d="M5 6h3M12 6h3"/></svg><span class="k">M</span><span class="tip"><span id=snapTip>Snap: on</span><span class="kc">M</span></span></button>
+      <button class="lb" id="snapBtn" aria-label="Snap edges"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h3v7a2 2 0 0 0 4 0V3h3v7a5 5 0 0 1-10 0z"/><path d="M5 6h3M12 6h3"/></svg><span class="lt">Snap edges</span><span class="tip" id="snapTip">Edges stick to the playhead and to each other: on</span></button>
       <span class="tdiv"></span>
+      <button class="lb" id="zFit" aria-label="Show the whole video"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/><path d="M6.5 10h7M6.5 10l1.8-1.8M6.5 10l1.8 1.8M13.5 10l-1.8-1.8M13.5 10l-1.8 1.8"/></svg><span class="lt">Whole video</span><span class="tip">Show the whole video</span></button>
       <button class="ib" id="zOut" aria-label="Zoom out"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg><span class="tip">Zoom out<span class="kc">⌘</span><span class="kc">−</span></span></button>
+      <input type="range" id="zSlider" min="0" max="100" step="1" value="0" aria-label="Timeline zoom">
       <button class="ib" id="zIn" aria-label="Zoom in"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M8.5 5.5v6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg><span class="tip">Zoom in<span class="kc">⌘</span><span class="kc">+</span></span></button>
-      <button class="ib" id="zFit" aria-label="Show the whole video"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/><path d="M6.5 10h7M6.5 10l1.8-1.8M6.5 10l1.8 1.8M13.5 10l-1.8-1.8M13.5 10l-1.8 1.8"/></svg><span class="tip">Show the whole video</span></button>
     </div>
   </div>
   <div id="tlWrap"><canvas id="timeline"></canvas></div>
@@ -559,7 +574,7 @@
   <div class="panes">
   <div id="tab-how" class="how">
     <div class="step"><span class="n">1</span><h3>Open a video</h3><p>Click <b>Open video</b>, or drag one onto the page.</p></div>
-    <div class="step"><span class="n">2</span><h3>Create captions</h3><p>Click <b>✨ Create captions</b>. It takes about a minute.</p></div>
+    <div class="step"><span class="n">2</span><h3>Create captions</h3><p>Click <b>✨ Create captions</b>. It writes the English and Cantonese for you.</p></div>
     <div class="step"><span class="n">3</span><h3>Fix the words</h3><p>Click a caption on the left and type. Check the ⚠ ones first.</p></div>
     <div class="step"><span class="n">4</span><h3>Fix the timing</h3><p>Drag a caption's edges. To cut a mistake, split around it (<kbd>S</kbd>) and delete it (<kbd>D</kbd>).</p></div>
     <div class="step"><span class="n">5</span><h3>Style</h3><p>Pick a look on the right. Drag the caption on the video to move it.</p></div>
@@ -781,7 +796,7 @@ function renderCards() {
   $(".boardHead").classList.toggle("noCaps", !caps.length);
   $("#boardCount").style.display = $("#resetPos").style.display = caps.length ? "" : "none";
   if (!caps.length) {
-    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto"><svg class="spark" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1.5l1.9 5.6 5.6 1.9-5.6 1.9L9 16.5l-1.9-5.6L1.5 9l5.6-1.9z"/><path d="M16 12.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>Create captions</button>It listens to the video and writes the English and Cantonese for you. Takes about a minute.<br><br><small>Or add them one by one with <i>+ Add caption</i>.</small></div>`;
+    box.innerHTML = `<div class="emptyBoard"><b>No captions yet</b><button class="primary bigAuto"><svg class="spark" viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1.5l1.9 5.6 5.6 1.9-5.6 1.9L9 16.5l-1.9-5.6L1.5 9l5.6-1.9z"/><path d="M16 12.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>Create captions</button>It listens to the video and writes the English and Cantonese for you.<small>Or add them one by one with <i>+ Add caption</i>.</small></div>`;
     box.querySelector(".bigAuto").onclick = createCaptions;
   }
   caps.forEach((cap) => {
@@ -1140,7 +1155,7 @@ function syncSel() {
   const bar = $("#selbar"); bar.classList.toggle("none", !selected);
   $("#toolDel").classList.toggle("off", !selClip && !selected);
   if (selClip) { $("#selLabel").innerHTML = `<b>Video selected</b><span class="hintx"> · drag its edges to trim · D deletes it</span>`; $("#selLabel").title = ""; }
-  else if (!selected) { $("#selLabel").textContent = "Click a caption or the video to select it"; $("#selLabel").title = ""; }
+  else if (!selected) { $("#selLabel").textContent = "Click a caption or clip to select it"; $("#selLabel").title = ""; }
   else if (multi.size > 1) { $("#selLabel").innerHTML = `<b>${multi.size} captions selected</b><span class="hintx"> · drag one to move them together</span>`; $("#selLabel").title = ""; }
   else {
     $("#selLabel").innerHTML = `<b>Caption ${selected.id} selected</b><span class="hintx"> · drag its edges to change timing</span>`; $("#selLabel").title = selected.en;
@@ -1274,7 +1289,7 @@ const tlW = () => tl.clientWidth;
 const tx = (t) => ((toE(t) - TL.start) / TL.span) * tlW();
 const xe = (x) => TL.start + (x / tlW()) * TL.span;
 const xt = (x) => toS(xe(x));
-function clampView() { TL.span = Math.min(edur(), Math.max(0.5, TL.span)); TL.start = Math.min(Math.max(0, TL.start), edur() - TL.span); }
+function clampView() { TL.span = Math.min(edur(), Math.max(0.5, TL.span)); TL.start = Math.min(Math.max(0, TL.start), edur() - TL.span); syncZoom(); }
 function revealOnTimeline(cap) { const s = toE(cap.start), e = toE(cap.end); if (s < TL.start || e > TL.start + TL.span) { TL.start = s - TL.span * 0.25; clampView(); } }
 // the ruler counts in frames, like CapCut: labels on whole seconds ("0:03") and, zoomed in, frames between them ("10f")
 function rulerSteps(span, px) {
@@ -1373,7 +1388,7 @@ const snapEdges = (v) => (snapOn ? nearest(v, [...caps.flatMap((c) => [c.start, 
 const snapTime = (v, skip, ph = video.currentTime) => (snapOn ? nearest(v, [ph, ...caps.filter((c) => c !== skip).flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
 function setSnap(on) {
   snapOn = on; localStorage.setItem("caption-editor-snap", on ? "1" : "0");
-  $("#snapBtn").classList.toggle("on", on); $("#snapTip").textContent = on ? "Snap: on" : "Snap: off";
+  $("#snapBtn").classList.toggle("on", on); $("#snapTip").textContent = `Edges stick to the playhead and to each other: ${on ? "on" : "off"}`;
 }
 setSnap(snapOn); $("#snapBtn").onclick = () => setSnap(!snapOn);
 function hitBlock(x, y) {
@@ -1536,6 +1551,13 @@ tl.addEventListener("wheel", (e) => {
 }, { passive: false });
 function zoom(k) { const anchor = toE(video.currentTime); TL.span *= k; TL.start = anchor - (anchor - TL.start) * k; clampView(); }
 $("#zIn").onclick = () => zoom(1 / 1.6); $("#zOut").onclick = () => zoom(1.6);
+const MIN_SPAN = 0.5; // the closest zoom: half a second across (same as clampView)
+function spanToSlider(sp) { const r = Math.log(edur() / 0.5); return r > 0 ? Math.round((100 * Math.log(edur() / sp)) / r) : 0; }
+$("#zSlider").addEventListener("input", (e) => { const sp = edur() * Math.pow(MIN_SPAN / edur(), e.target.value / 100); zoom(sp / TL.span); });
+function syncZoom() { const z = document.getElementById("zSlider"); if (!z || document.activeElement === z) return; const v = spanToSlider(TL.span); if (+z.value !== v) z.value = v; }
+// short of room: the view buttons drop their words so the selection text in the middle keeps enough space
+function fitBar() { const bar = $("#tlbar"); bar.classList.remove("compact"); if ($("#selbar").clientWidth < 170) bar.classList.add("compact"); }
+new ResizeObserver(fitBar).observe($("#tlbar"));
 $("#zFit").onclick = () => { TL.start = 0; TL.span = edur(); clampView(); };
 
 // ---------- playback ----------
@@ -1668,7 +1690,6 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "ArrowUp") { e.preventDefault(); jumpCaption(-1); return; }
   if (e.code === "ArrowDown") { e.preventDefault(); jumpCaption(1); return; }
   if (key === "n") { e.preventDefault(); addCaption(); return; }
-  if (key === "m") { e.preventDefault(); setSnap(!snapOn); flash(snapOn ? "Snap on" : "Snap off"); return; }
   if (e.key === "[") { e.preventDefault(); setTime("start"); return; }
   if (e.key === "]") { e.preventDefault(); setTime("end"); return; }
   if (key === "o") { e.preventDefault(); toggleOwn(selected || current()); return; }
@@ -1706,13 +1727,12 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
     ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
     ["Blade", "Click a caption to cut it", [["B"]], "edit"],
-    ["Snap on / off", "Edges stick to the playhead", [["M"]], "edit"],
     ["Zoom in / out", "The timeline", [["⌘", "+"], ["⌘", "-"]], "play"],
     ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
     ["Jump between edits", "To where a caption or clip starts or ends", [["↑"], ["↓"]], "play"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
-  const ON = { S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "+": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
+  const ON = { S: "Split", H: "Hand", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "+": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
   const GROUP = {}; K.forEach(([, , combos, g]) => combos.flat().forEach((k) => (GROUP[k] ||= g)));
   const ROWS = [ // [label, width in keys]
     ["` 1 2 3 4 5 6 7 8 9 0 - +".split(" ").map((k) => [k, 1]).concat([["⌫", 1.6]])],
