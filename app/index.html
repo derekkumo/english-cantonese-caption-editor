@@ -1702,16 +1702,16 @@ $("#help").onclick = (e) => { if (e.target.id === "help") closeHelp(); };
   const K = [
     ["Play / pause", "Start or stop the video", [["Space"]], "play"],
     ["Play faster", "Up to 2×. Pausing goes back to normal", [["F"]], "play"],
-    ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
-    ["Jump between edits", "To where a caption or clip starts or ends", [["↑"], ["↓"]], "play"],
     ["Select", "Click, or drag to move or trim", [["A"]], "edit"],
     ["Split", "Cut at the playhead", [["S"]], "edit"],
-    ["Blade", "Click a caption to cut it", [["B"]], "edit"],
-    ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
     ["Delete", "Removes what's selected", [["D"], ["⌫"]], "edit"],
     ["Undo", "Take back the last change", [["⌘", "Z"]], "undo"],
-    ["Zoom in / out", "The timeline", [["⌘", "+"], ["⌘", "-"]], "play"],
+    ["Hand", "Drag the timeline to look around", [["H"]], "edit"],
+    ["Blade", "Click a caption to cut it", [["B"]], "edit"],
     ["Snap on / off", "Edges stick to the playhead", [["M"]], "edit"],
+    ["Zoom in / out", "The timeline", [["⌘", "+"], ["⌘", "-"]], "play"],
+    ["Frame back / forward", "One frame at a time", [["←"], ["→"]], "play"],
+    ["Jump between edits", "To where a caption or clip starts or ends", [["↑"], ["↓"]], "play"],
   ];
   const SHOW = { "=": "+", "-": "−" }; // how a key is written in the list
   const ON = { S: "Split", H: "Hand", M: "Snap", Space: "Play", F: "Speed", A: "Select", B: "Blade", D: "Delete", "⌫": "Delete", Z: "Undo", "⌘": "", "+": "In", "-": "Out", "←": "", "→": "", "↑": "", "↓": "" };
