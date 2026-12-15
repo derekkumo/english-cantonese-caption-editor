@@ -21,14 +21,13 @@
   header h1 { font-size:17px; margin:0; font-weight:650; letter-spacing:-0.01em; white-space:nowrap; }
   header h1 .langs { font-size:11px; font-weight:500; color:var(--dim); border:1px solid #393c43; border-radius:999px; padding:2px 7px; margin-left:4px; vertical-align:2px; letter-spacing:0; }
   #saveState { color:var(--dim); font-size:12px; }
-  /* the save badge: always whole (never cut off), green when everything is on disk, red if saving fails */
-  #saveBadge { flex:none; display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; white-space:nowrap; padding:3px 10px 3px 8px; border-radius:999px; border:1px solid; cursor:default; }
-  #saveBadge i { width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
-  #saveBadge.ok i { display:none; }
-  #saveBadge.ok { color:#5fd38d; background:rgba(95,211,141,.08); border-color:rgba(95,211,141,.35); }
-  #saveBadge.saving { color:#c9cbd1; background:#24262b; border-color:#393c43; }
+  /* the save badge: a square tag like the header buttons; only the tick is green, and it turns fully red if saving fails */
+  #saveBadge { flex:none; display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; white-space:nowrap; padding:4px 9px; border-radius:5px; border:1px solid #393c43; background:#1d1e22; color:#d6d7dc; cursor:default; }
+  #saveBadge i { font-style:normal; font-weight:700; flex:none; width:12px; text-align:center; }
+  #saveBadge.ok i { color:#5fd38d; }
+  #saveBadge.saving { color:#a9acb3; }
   #saveBadge.saving i { animation:blink 1s ease-in-out infinite; }
-  #saveBadge.err { color:#ff6b6b; background:rgba(255,107,107,.12); border-color:rgba(255,107,107,.55); }
+  #saveBadge.err { color:#ff6b6b; background:rgba(255,107,107,.1); border-color:rgba(255,107,107,.6); }
   @keyframes blink { 50% { opacity:.25; } }
   body.empty #saveBadge { display:none; }
   header .sp { flex:1; }
@@ -616,8 +615,9 @@ let saveDir = "";
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
 function badge(kind, ms) {
   const b = $("#saveBadge"); b.className = kind;
+  b.firstChild.textContent = kind === "ok" ? "✓" : kind === "err" ? "⚠" : "•";
   const when = ms && new Date(ms).toDateString() !== new Date().toDateString() ? new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + clockTime(ms) : ms && clockTime(ms);
-  b.lastChild.textContent = kind === "saving" ? "Saving…" : kind === "err" ? "Not saved yet" : when ? `✓ Saved ${when}` : "✓ Saved";
+  b.lastChild.textContent = kind === "saving" ? "Saving…" : kind === "err" ? "Not saved yet" : when ? `Saved ${when}` : "Saved";
   b.title = kind === "err" ? "Your last changes couldn't be written to the Mac. Is the editor still running? Keep this page open and open the Bilingual Caption Editor app again: your changes are saved by themselves as soon as it's back."
     : `Every change saves by itself a moment after you make it. Nothing to click.${saveDir ? `\nSaved in: ${saveDir}` : ""}`;
 }
