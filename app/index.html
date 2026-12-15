@@ -1615,7 +1615,10 @@ setSpeed(speed);
 // ↑ / ↓: the previous / next edit point: where any caption or piece of video starts or ends, on the exact frame
 function editPoints() {
   const pts = [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()].map(fr);
-  return [...new Set(pts.map((p) => p.toFixed(4)))].map(Number).filter((p) => p < dur() - 1e-3 && !cuts.some(([a, b]) => p >= a - 1e-3 && p < b - 1e-3)).sort((a, b) => a - b);
+  const out = [...new Set(pts.map((p) => p.toFixed(4)))].map(Number).filter((p) => p < dur() - 1e-3 && !cuts.some(([a, b]) => p >= a - 1e-3 && p < b - 1e-3)).sort((a, b) => a - b);
+  // the end of the video is a stop too: its last frame (the playhead can't go past it)
+  const last = pieces().at(-1); if (last) { const e = fr(last[1] - 1 / FPS); if (!out.length || e > out.at(-1) + 1e-4) out.push(e); }
+  return out;
 }
 // ← / →: one frame (⇧: one second), jumping over deleted parts the way playback does
 function stepFrames(d) {
