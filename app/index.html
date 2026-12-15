@@ -1468,7 +1468,7 @@ tl.addEventListener("pointerdown", (e) => {
       TL.drag = { kind: "vtrim", ...edge, x0: p.x, ph0: video.currentTime, te0: toE(video.currentTime), cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
       return;
     }
-    const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
+    selectClip(pieceAt(xt(p.x))); return; // like CapCut: clicking a clip selects it, the playhead stays where it is
   }
   const hit = hitBlock(p.x, p.y);
   if (tool === "blade") { const t = fr(snapPlayhead(xt(p.x))), cap = caps.find((c) => t > c.start && t < c.end && hit); if (cap) splitCaption(cap, t); else { seekTo(t); TL.drag = { kind: "scrub" }; } return; }
@@ -1477,15 +1477,15 @@ tl.addEventListener("pointerdown", (e) => {
   if (hit.part === "body" && multi.size > 1 && multi.has(hit.cap)) { // drag one of several: they all move together
     newStep(); const g = [...multi];
     TL.drag = { kind: "group", cap: hit.cap, x0: p.x, items: g.map((c) => ({ c, s0: c.start, e0: c.end })),
-                min: -Math.min(...g.map((c) => toE(c.start))), max: edur() - Math.max(...g.map((c) => toE(c.end))), moved: false, clickT: xt(p.x) };
-    return; // the playhead stays where it is while you drag (a click without a drag moves it, on letting go)
+                min: -Math.min(...g.map((c) => toE(c.start))), max: edur() - Math.max(...g.map((c) => toE(c.end))), moved: false, clickT: null };
+    return; // the playhead stays where it is
   }
   newStep(); select(hit.cap, false);
   const i = caps.indexOf(hit.cap);
   TL.drag = { kind: hit.part, cap: hit.cap, x0: p.x, s0: hit.cap.start, e0: hit.cap.end, ph0: video.currentTime,
               // neighbours limit the drag, but never pull an edge back past where it already is (captions may overlap a little)
               min: Math.min(hit.cap.start, i > 0 ? caps[i - 1].end : 0), max: Math.max(hit.cap.end, i < caps.length - 1 ? caps[i + 1].start : dur()), moved: false,
-              clickT: hit.part === "body" ? xt(p.x) : null }; // the playhead stays put while dragging; a plain click moves it there
+              clickT: null }; // like CapCut: clicking or dragging a caption never moves the playhead
 });
 tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
@@ -1531,10 +1531,14 @@ function holdPlayhead(d) { const t = toS(Math.min(d.te0, edur() - 1 / FPS)); if 
 tl.addEventListener("pointerup", (e) => {
   const d = TL.drag; TL.drag = null;
   if (d?.kind === "vtrim") {
-    if (!d.moved) { seekTo(xt(tlPos(e).x)); return; }
+    if (!d.moved) return; // a click on an edge only selects the clip
     if (d.side === "start") { // let go: the trimmed part is taken out and the timeline closes up
       trimTo(d, d.v); selClip = pieces().find(([a]) => Math.abs(a - d.v) < 1e-3) || null; holdPlayhead(d);
     }
+    // the playhead was on the part just trimmed away (or on the new edge): it goes to the join, so it sits on the cut
+    // whichever edge you dragged; anywhere else it stays where it was
+    const lo = Math.min(d.v, d.side === "end" ? d.pc[1] : d.pc[0]), hi = Math.max(d.v, d.side === "end" ? d.pc[1] : d.pc[0]);
+    if (d.ph0 >= lo - 1e-3 && d.ph0 <= hi + 1e-3) seekTo(toS(Math.min(toE(d.v), edur() - 1 / FPS)));
     // captions that were only on the part just trimmed away go with it (like D on a piece)
     const gone = (c) => cuts.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01) && !d.cuts0.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01);
     const n = caps.filter(gone).length; if (n) { caps = caps.filter((c) => !gone(c)); if (selected && !caps.includes(selected)) selected = null; multi.clear(); renumber(); }
