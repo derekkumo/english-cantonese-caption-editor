@@ -235,9 +235,8 @@
   #tlbar .ib.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
   #tlbar .ib > svg, #transport .ib > svg { width:20px; height:20px; transform:translate(-3px,-2px); }
   #toolSplit > svg path { fill:none; } #toolSplit > svg path + path { stroke-width:2; }
-  #zFit > svg { transform:translate(-4px,-2px); }
+  #zFit > svg { transform:none; }
   .ib .k { position:absolute; right:3px; bottom:2px; font:600 10.5px/1 -apple-system, sans-serif; color:#9a9da5; pointer-events:none; }
-  #zFit .k { right:2px; letter-spacing:-.5px; }
   .ib.on .k { color:#e6c766; }
   .ib .tip { display:none; position:absolute; bottom:calc(100% + 7px); left:50%; transform:translateX(-50%); z-index:30; align-items:center; gap:3px;
              background:#2c2e34; border:1px solid #4a4d55; border-radius:6px; padding:4px 7px; color:#e6e6e9; font-size:12px; font-weight:500; white-space:nowrap; pointer-events:none; box-shadow:0 4px 14px #0008; }
@@ -458,7 +457,7 @@
       <span class="tdiv"></span>
       <button class="ib" id="zOut" aria-label="Zoom out"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg><span class="tip">Zoom out<span class="kc">⌘</span><span class="kc">−</span></span></button>
       <button class="ib" id="zIn" aria-label="Zoom in"><svg viewBox="0 0 20 20" fill="none" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6" stroke-width="1.7"/><path d="M5.5 8.5h6M8.5 5.5v6M13.3 13.3l4.2 4.2" stroke-width="1.9"/></svg><span class="tip">Zoom in<span class="kc">⌘</span><span class="kc">+</span></span></button>
-      <button class="ib" id="zFit" aria-label="Show the whole video (Shift Z)"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/><path d="M6.5 10h7M6.5 10l1.8-1.8M6.5 10l1.8 1.8M13.5 10l-1.8-1.8M13.5 10l-1.8 1.8"/></svg><span class="k">⇧Z</span><span class="tip">Show the whole video<span class="kc">⇧</span><span class="kc">Z</span></span></button>
+      <button class="ib" id="zFit" aria-label="Show the whole video"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3.5h3.5M13.5 3.5H17V7M17 13v3.5h-3.5M6.5 16.5H3V13"/><path d="M6.5 10h7M6.5 10l1.8-1.8M6.5 10l1.8 1.8M13.5 10l-1.8-1.8M13.5 10l-1.8 1.8"/></svg><span class="tip">Show the whole video</span></button>
     </div>
   </div>
   <div id="tlWrap"><canvas id="timeline"></canvas></div>
@@ -1670,7 +1669,6 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "ArrowDown") { e.preventDefault(); jumpCaption(1); return; }
   if (key === "n") { e.preventDefault(); addCaption(); return; }
   if (key === "m") { e.preventDefault(); setSnap(!snapOn); flash(snapOn ? "Snap on" : "Snap off"); return; }
-  if (key === "z" && e.shiftKey) { e.preventDefault(); $("#zFit").click(); return; }
   if (e.key === "[") { e.preventDefault(); setTime("start"); return; }
   if (e.key === "]") { e.preventDefault(); setTime("end"); return; }
   if (key === "o") { e.preventDefault(); toggleOwn(selected || current()); return; }

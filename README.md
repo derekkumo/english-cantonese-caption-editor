@@ -35,7 +35,7 @@ To **update**, paste the same line again. Your videos, captions and saved look a
     and press **D**: it's taken out of the export and the timeline closes up.
   - Drag either edge of a piece of video to trim it (or drag it back out to bring the video back); the timeline
     closes up, so there's never a gap.
-  - **M** snapping on/off, **⇧Z** shows the whole video, ⌘+ / ⌘− zoom.
+  - **M** snapping on/off, ⌘+ / ⌘− zoom (the button next to them shows the whole video).
 - Moving around: **Space** play, **↑ / ↓** previous/next edit point, **← / →** one frame (with ⇧: one second).
   The speed button next to the player plays at 1× to 2×, and stays at what you pick. **F** plays a step faster
   each press, for that play only: pausing goes back to your speed (like Final Cut).
