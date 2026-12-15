@@ -48,7 +48,7 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   it starts in the folder you used last). When it's done, **Show in Finder** opens the file.
 - Click the video's name at the top left to rename it; exports are named after it.
 
-**How to use** and **Shortcuts** at the top explain the rest. Every change saves by itself.
+**How to use** and **Shortcuts** at the top explain the rest. Every change saves by itself: the badge at the top says "✓ Saved" with the time (red "Not saved yet" means the editor isn't running; reopen the app and it catches up). After an update or a restart it reopens the video you were working on, where you left off.
 
 ## Where things are
 

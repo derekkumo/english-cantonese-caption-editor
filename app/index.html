@@ -21,6 +21,16 @@
   header h1 { font-size:17px; margin:0; font-weight:650; letter-spacing:-0.01em; white-space:nowrap; }
   header h1 .langs { font-size:11px; font-weight:500; color:var(--dim); border:1px solid #393c43; border-radius:999px; padding:2px 7px; margin-left:4px; vertical-align:2px; letter-spacing:0; }
   #saveState { color:var(--dim); font-size:12px; }
+  /* the save badge: always whole (never cut off), green when everything is on disk, red if saving fails */
+  #saveBadge { flex:none; display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; white-space:nowrap; padding:3px 10px 3px 8px; border-radius:999px; border:1px solid; cursor:default; }
+  #saveBadge i { width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+  #saveBadge.ok i { display:none; }
+  #saveBadge.ok { color:#5fd38d; background:rgba(95,211,141,.08); border-color:rgba(95,211,141,.35); }
+  #saveBadge.saving { color:#c9cbd1; background:#24262b; border-color:#393c43; }
+  #saveBadge.saving i { animation:blink 1s ease-in-out infinite; }
+  #saveBadge.err { color:#ff6b6b; background:rgba(255,107,107,.12); border-color:rgba(255,107,107,.55); }
+  @keyframes blink { 50% { opacity:.25; } }
+  body.empty #saveBadge { display:none; }
   header .sp { flex:1; }
   .openBtn { display:inline-flex; align-items:center; gap:7px; margin-left:8px; max-width:280px; }
   .openBtn svg { width:15px; height:15px; flex:none; } .openBtn .chev { width:10px; height:10px; color:var(--dim); }
@@ -50,7 +60,7 @@
   body.empty #menu::before { content:"The caption style settings appear here once a video is open."; display:block; padding:24px 18px; color:var(--dim); font-size:13px; line-height:1.5; }
   .emptyBoard { color:var(--dim); text-align:center; padding:28px 16px; line-height:1.6; }
   .emptyBoard b { color:var(--text); display:block; margin-bottom:4px; }
-  .curName { color:var(--dim); font-size:13px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .curName { color:var(--dim); font-size:13px; max-width:260px; min-width:90px; flex-shrink:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .curName b { color:var(--text); font-weight:500; }
   .curName { cursor:text; border-radius:6px; padding:3px 6px; margin:-3px -6px; display:inline-flex; align-items:center; gap:5px; }
   .curName:hover { background:rgba(255,255,255,.06); }
@@ -367,7 +377,8 @@
   <button id="openBtn" class="openBtn" title="Open a video from your computer, or one you opened before"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.5 3.5h-4a1 1 0 0 0-1 1Z"/></svg><span>Open video</span><svg class="chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
   <span id="curName" class="curName"></span>
   <input type="file" id="fileIn" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
-  <span id="saveState" title="Every change saves by itself a moment after you make it. Nothing to click.">Loading…</span>
+  <span id="saveBadge" class="saving" title="Every change saves by itself a moment after you make it. Nothing to click."><i></i><span>Loading…</span></span>
+  <span id="saveState"></span>
   <span class="sp"></span>
   <button id="helpBtn" class="hbtn"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.6a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.4"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/></svg>How to use</button>
   <button id="keysBtn" class="hbtn"><svg viewBox="0 0 20 20" fill="none" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="5" width="16" height="10.5" rx="2"/><path d="M5 8.2h.01M8 8.2h.01M11 8.2h.01M14 8.2h.01M5 11h.01M15 11h.01M7.5 12.5h5"/></svg>Shortcuts</button>
@@ -600,13 +611,24 @@ function stepHistory(from, to, word) {
 }
 const undo = () => stepHistory(undoStack, redoStack, "undo");
 const redo = () => stepHistory(redoStack, undoStack, "redo");
-const SAVED = "✓ All changes saved automatically";
-function flash(msg) { flashing = true; $("#saveState").textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashing = false; $("#saveState").textContent = SAVED; }, 2200); }
+// the save badge: "Saving…" while writing, "✓ Saved 2:41 pm" once it's on disk, a red warning if it couldn't be saved
+let saveDir = "";
+const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
+function badge(kind, ms) {
+  const b = $("#saveBadge"); b.className = kind;
+  const when = ms && new Date(ms).toDateString() !== new Date().toDateString() ? new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + clockTime(ms) : ms && clockTime(ms);
+  b.lastChild.textContent = kind === "saving" ? "Saving…" : kind === "err" ? "Not saved yet" : when ? `✓ Saved ${when}` : "✓ Saved";
+  b.title = kind === "err" ? "Your last changes couldn't be written to the Mac. Is the editor still running? Keep this page open and open the Bilingual Caption Editor app again: your changes are saved by themselves as soon as it's back."
+    : `Every change saves by itself a moment after you make it. Nothing to click.${saveDir ? `\nSaved in: ${saveDir}` : ""}`;
+}
+let saveFailed = false;
+setInterval(() => { if (saveFailed) saveNow(); }, 3000); // keeps trying until the editor is back, then the badge turns green
+function flash(msg) { flashing = true; $("#saveState").textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashing = false; $("#saveState").textContent = ""; }, 2200); }
 function saveSoon(what) {
   tlChanged();
   if (what !== "nohistory") recordChange();
   syncResetPos(); // the reset / default buttons follow every change straight away
-  if (!flashing) $("#saveState").textContent = "Saving…";
+  badge("saving");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 350);
 }
@@ -630,8 +652,8 @@ async function saveNow() {
     fetch(api("/api/captions"), { method: "PUT", body: JSON.stringify(clean(caps)) }),
     fetch(api("/api/cuts"), { method: "PUT", body: JSON.stringify({ cuts, splits: vsplits }) }),
   ]).catch(() => [{}, {}, {}]);
-  if (!(r1.ok && r2.ok && r3.ok)) $("#saveState").textContent = "⚠ Couldn't save: is the editor still running?";
-  else if (!flashing) $("#saveState").textContent = SAVED;
+  saveFailed = !(r1.ok && r2.ok && r3.ok);
+  badge(saveFailed ? "err" : "ok", Date.now());
   markPreset();
 }
 
@@ -1622,7 +1644,7 @@ document.addEventListener("keydown", (e) => {
   // ⌘+ / ⌘− zoom the timeline (not the page), around the playhead, like the magnifier buttons
   if (meta && (e.code === "Equal" || e.code === "NumpadAdd")) { e.preventDefault(); if (!document.body.classList.contains("empty")) zoom(1 / 1.6); return; }
   if (meta && (e.code === "Minus" || e.code === "NumpadSubtract")) { e.preventDefault(); if (!document.body.classList.contains("empty")) zoom(1.6); return; }
-  if (meta && key === "s") { e.preventDefault(); newStep(); saveNow(); flash(SAVED); return; }
+  if (meta && key === "s") { e.preventDefault(); newStep(); saveNow(); return; } // it saves by itself anyway; ⌘S just does it now
   if (e.key === "Escape") {
     if ($("#confirm").classList.contains("show")) { closeConfirm(); return; }
     if ($("#keyBox").classList.contains("show")) { closeKey(); return; }
@@ -1942,7 +1964,9 @@ $("#curName").onclick = () => {
     const r = await fetch(api("/api/project"), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: want }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { showName(curName); return flash(j.error || "Couldn't rename it"); }
+    try { localStorage.removeItem(viewKey()); } catch {}
     PID = j.id; history.replaceState(history.state, "", `/?p=${encodeURIComponent(PID)}`);
+    localStorage.setItem("caption-editor-last", PID); viewSaved = ""; saveView();
     showName(j.name); flash(`Renamed to “${j.name}”`);
   };
   inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
@@ -1950,19 +1974,42 @@ $("#curName").onclick = () => {
 };
 $("#toolDel").onclick = () => { if (selClip) deleteClip(); else if (selected) deleteCaption(selected); else flash("Select a caption or a piece of video first"); };
 
+// ---------- where you left off ----------
+// the playhead, the timeline zoom and scroll, per video: kept in the browser, so after an update, a restart or a reload
+// the video opens just as you left it (only the view: the edit itself is always on disk)
+const viewKey = () => `caption-editor-view:${PID}`;
+let viewSaved = "";
+function saveView() {
+  if (!PID || !dur()) return;
+  const v = JSON.stringify({ t: +video.currentTime.toFixed(3), start: +TL.start.toFixed(3), span: +TL.span.toFixed(3) });
+  if (v !== viewSaved) { viewSaved = v; try { localStorage.setItem(viewKey(), v); } catch {} }
+}
+function restoreView() {
+  let v; try { v = JSON.parse(localStorage.getItem(viewKey()) || "null"); } catch {}
+  if (!v || !(v.t >= 0) || !(v.span > 0)) return;
+  TL.span = v.span; TL.start = v.start; clampView();
+  if (v.t < dur()) video.currentTime = v.t;
+}
+setInterval(saveView, 1000);
+window.addEventListener("pagehide", saveView);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveView(); });
+
 // ---------- boot ----------
 (async () => {
   const proj = await fetch(api("/api/project"));
   if (!proj.ok) { // no such video: open the most recent one, or show the welcome drop area if there are none
-    const recent = (await (await fetch("/api/projects")).json())[0];
+    const list = await (await fetch("/api/projects")).json();
+    const last = localStorage.getItem("caption-editor-last"); // the video you were last working on, else the newest
+    const recent = (!PID && list.find((x) => x.id === last)) || list[0];
     if (recent && recent.id !== PID) { location.replace(`/?p=${encodeURIComponent(recent.id)}`); return; }
     if (PID) { location.replace("/"); return; }
-    document.body.classList.add("empty"); $("#saveState").textContent = ""; $("#exportBtn").disabled = true;
+    document.body.classList.add("empty"); $("#exportBtn").disabled = true;
     $("#cards").innerHTML = `<div class="emptyBoard"><b>No video open</b>Click <i>Open video</i> at the top, or drag a video onto the page.</div>`;
     $("#boardCount").innerHTML = ""; return;
   }
-  const pname = (await proj.json()).name;
-  showName(pname);
+  const pj = await proj.json(), pname = pj.name;
+  showName(pname); saveDir = pj.dir || "";
+  localStorage.setItem("caption-editor-last", PID);
   video.src = api("/video");
   let defs;
   [FONTS, PRESETS, style, caps, defs] = await Promise.all(["/fonts.json", "/presets.json", api("/api/style"), api("/api/captions"), "/api/default-style"].map((u) => fetch(u).then((r) => r.json())));
@@ -1974,9 +2021,9 @@ $("#toolDel").onclick = () => { if (selClip) deleteClip(); else if (selected) de
   syncMenu(); renderCards(); renderPresets(); syncSel();
   document.fonts.ready.then(() => { capCache.key = null; renderPresets(); redraw(); });
   committed = snapState();
-  $("#saveState").textContent = SAVED;
+  badge("ok", pj.saved);
   // the video may already be loaded by now: run these straight away in that case
-  const onMeta = () => { TL.span = Math.min(20, dur()); clampView(); };
+  const onMeta = () => { TL.span = Math.min(20, dur()); clampView(); restoreView(); };
   const onData = () => { redraw(); makeThumbs(); };
   if (video.readyState >= 1) onMeta(); else video.addEventListener("loadedmetadata", onMeta, { once: true });
   if (video.readyState >= 2) onData(); else video.addEventListener("loadeddata", onData, { once: true });

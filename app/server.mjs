@@ -194,7 +194,10 @@ http.createServer(async (req, res) => {
     }
 
     if (!pr && (p.startsWith("/api/") || p === "/video")) return json(res, 404, { error: "no such video" });
-    if (p === "/api/project" && req.method === "GET") return json(res, 200, { id: pr.id, name: pr.name });
+    if (p === "/api/project" && req.method === "GET") { // saved: when the edit was last written to disk, for the save badge
+      const saved = Math.max(0, ...[pr.caps, pr.style, pr.cuts].map((f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } }));
+      return json(res, 200, { id: pr.id, name: pr.name, dir: pr.dir, saved: saved || null });
+    }
     if (p === "/video") return serveFile(req, res, pr.video, TYPES[path.extname(pr.video).toLowerCase()] || "video/mp4");
     if (p === "/api/captions" && req.method === "GET") return json(res, 200, readJSON(pr.caps));
     if (p === "/api/style" && req.method === "GET") return json(res, 200, readJSON(pr.style));
