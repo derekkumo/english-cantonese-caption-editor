@@ -129,6 +129,7 @@
   button.addBig { width:100%; padding:8px 10px; font-size:14px; font-weight:600; margin-bottom:10px; }
   /* before there are captions, Create captions (in the list) is the main button: Add caption steps back */
   .boardHead.noCaps button.addBig { background:#1d1e22; color:var(--text); border:1px solid #393c43; font-weight:500; }
+  .expNote { color:var(--warn); }
   .emptyBoard small { display:block; margin-top:18px; font-size:13px; }
   .emptyBoard .bigAuto { margin:14px auto 18px; padding:10px 18px; font-size:15px; display:block; }
   /* small tiles: icon on top, the name (up to two lines) below, all three the same size */
@@ -501,12 +502,12 @@
     <div class="row"><label>Colour</label><input type="color" data-k="en.color"><span></span></div>
   </div>
 
-  <div class="grp"><h2><i style="background:#ef9f27"></i>Chinese line</h2>
+  <div class="grp"><h2><i style="background:#ef9f27"></i>Cantonese line</h2>
     <div class="row"><label>Font</label><select data-k="zh.font" data-fonts="cjk"></select><span></span></div>
     <div class="row"><label>Weight</label><select data-k="zh.weight" data-weights="zh"></select><span></span></div>
     <div class="row"><label>Size</label><input type="range" min="24" max="110" step="0.5" data-k="zh.size"><span class="val"></span></div>
     <div class="row"><label>Colour</label><input type="color" data-k="zh.color"><span></span></div>
-    <div class="note">English words inside the Chinese line use the English font.</div>
+    <div class="note">English words inside the Cantonese line use the English font.</div>
   </div>
 
   <div class="grp"><h2>Border</h2>
@@ -1889,7 +1890,7 @@ async function pollExport(first) {
   if (s.file && s.kind === "captions") return applyCaptions();
   if (s.file) {
     const x = EXPORTS[s.kind] || EXPORTS.video;
-    showPop(`✓ ${x.title} exported`, `${esc(s.file)}${s.folder ? `<br><small>in ${esc(s.folder)}</small>` : ""}`, [["popClose", "Close"], ["popReveal", "Show in Finder", "primary"]]);
+    showPop(`✓ ${x.title} exported`, `${esc(s.file)}${s.folder ? `<br><small>in ${esc(s.folder)}</small>` : ""}${(s.notes || []).map((n) => `<br><small class="expNote">Note: ${esc(n)}</small>`).join("")}`, [["popClose", "Close"], ["popReveal", "Show in Finder", "primary"]]);
     $("#popReveal").onclick = () => fetch(api("/api/reveal"), { method: "POST" });
     $("#popClose").onclick = hidePop;
   } else if (s.error === "cancelled") { showPop(s.kind === "captions" ? "Stopped" : "Export cancelled", "Nothing was changed.", []); setTimeout(hidePop, 2500); }

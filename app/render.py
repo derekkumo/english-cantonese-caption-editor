@@ -51,8 +51,46 @@ def face_index(path, family, style, default):
     return default
 
 
+FALLBACK = {"latin": "Helvetica Neue", "cjk": "PingFang HK"}  # always on a Mac; used when a chosen font can't be
+_notes = []
+
+
+def note(msg):
+    """Something was swapped so the export could still finish: shown to you when it's done."""
+    if msg not in _notes: _notes.append(msg); print(f"NOTE {msg}", flush=True)
+
+
+def nearest_weight(weights, css):
+    return min(weights, key=lambda k: abs(weights[k]["css"] - css))
+
+
+def weight_css(group, family, weight):
+    for fam in [family, *FONTS[group]]:
+        w = FONTS[group].get(fam, {}).get("weights", {}).get(weight)
+        if w: return w["css"]
+    return 400
+
+
 @lru_cache(None)
 def font(group, family, weight, size):
+    """The font to draw with. Never fails while the Mac has its own fonts: a font that's gone, or a weight it doesn't
+    have, is swapped for the closest thing (and you're told)."""
+    fams = FONTS[group]
+    if family not in fams:
+        fb = FALLBACK[group] if FALLBACK[group] in fams else next(iter(fams))
+        note(f"{family} isn't in the font list any more: used {fb}"); family = fb
+    ws = fams[family]["weights"]
+    if weight not in ws: weight = nearest_weight(ws, weight_css(group, family, weight))
+    try: return _load(group, family, weight, size)
+    except (OSError, LookupError):
+        fb = FALLBACK[group]
+        if family == fb: raise
+        note(f"{family} isn't on this Mac: used {fb} instead")
+        fw = FONTS[group][fb]["weights"]
+        return font(group, fb, nearest_weight(fw, ws[weight]["css"]), size)
+
+
+def _load(group, family, weight, size):
     spec = FONTS[group][family]; w = spec["weights"][weight]
     try:
         path = font_path(spec["file"])
@@ -76,6 +114,40 @@ def runs(text, main, latin):
     return out
 
 
+_has, _box = {}, {}
+
+
+def _pic(f, ch):
+    n = int(getattr(f, "size", 60) * 2) + 20
+    im = Image.new("L", (n, n)); ImageDraw.Draw(im).text((10, n - 10), ch, font=f, fill=255, anchor="ls"); return im.tobytes()
+
+
+def has_char(f, ch):
+    key = (id(f), ch)
+    if key not in _has:
+        if isinstance(f, MacFont): g, _ = f._glyphs(ch); _has[key] = bool(g) and g[0][0] != 0
+        else:
+            if id(f) not in _box: _box[id(f)] = _pic(f, "\U0010FFFD")  # what "no such character" looks like in this font
+            p = _pic(f, ch); _has[key] = p != _box[id(f)] and any(p)
+    return _has[key]
+
+
+def fill_gaps(rs, size, css):
+    """Split runs so every character is drawn by a font that has it."""
+    fb = None; out = []
+    for t, f in rs:
+        cur, buf = None, ""
+        for ch in t:
+            use = f
+            if not ch.isspace() and not has_char(f, ch):
+                fb = fb or font("cjk", "PingFang HK", nearest_weight(FONTS["cjk"]["PingFang HK"]["weights"], css), size)
+                if has_char(fb, ch): use = fb
+            if use is not cur and buf: out.append((buf, cur)); buf = ""
+            cur = use; buf += ch
+        if buf: out.append((buf, cur))
+    return out
+
+
 def hex_rgba(h, a=1.0):
     h = h.lstrip("#"); return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), round(a * 255))
 
@@ -88,12 +160,12 @@ def layout(cap, st):
     lines = []
     en_size = round(st["en"]["size"] * scale); zh_size = round(st["zh"]["size"] * scale)
     en_f = font("latin", st["en"]["font"], st["en"]["weight"], en_size)
-    en = (runs(cap["en"], en_f, en_f), en_size, st["en"]["color"]) if cap["en"] else None
+    en = (fill_gaps(runs(cap["en"], en_f, en_f), en_size, weight_css("latin", st["en"]["font"], st["en"]["weight"])), en_size, st["en"]["color"]) if cap["en"] else None
     zh = None
     if cap.get("zh"):
         zf = font("cjk", st["zh"]["font"], st["zh"]["weight"], zh_size)
         zl = font("latin", st["en"]["font"], st["en"]["weight"], zh_size)
-        zh = (runs(cap["zh"], zf, zl), zh_size, st["zh"]["color"])
+        zh = (fill_gaps(runs(cap["zh"], zf, zl), zh_size, weight_css("cjk", st["zh"]["font"], st["zh"]["weight"])), zh_size, st["zh"]["color"])
     ordered = [l for l in ((en, zh) if st.get("order", "en-top") == "en-top" else (zh, en)) if l]
     gap = st["lineGap"] * scale
     total = sum(s * (ASCENT + DESCENT) for _, s, _ in ordered) + gap * (len(ordered) - 1)

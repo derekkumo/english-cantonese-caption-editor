@@ -110,7 +110,7 @@ function newFolderName(file) {
 }
 
 // ---------- exports ----------
-let render = { running: false, project: null, kind: null, log: "", file: null, path: null, out: "", error: null, started: 0, child: null, cancelled: false };
+let render = { running: false, project: null, kind: null, log: "", notes: [], file: null, path: null, out: "", error: null, started: 0, child: null, cancelled: false };
 // a short, readable reason for a failed export (the full log goes to ~/Caption Editor/.settings/last-export.log)
 function reason(log, code) {
   if (/ffmpeg/.test(log) && /(not found|No such file|ENOENT)/.test(log)) return "ffmpeg isn't installed: run the installer again";
@@ -264,7 +264,7 @@ http.createServer(async (req, res) => {
       if (kind !== "captions" && !("to" in (sent || {}))) return json(res, 426, { error: "reload" }); // a page from before an update
       const want = String(sent?.to || "");
       const out = want && path.isAbsolute(want) && /\.(mp4|mov)$/i.test(want) && fs.existsSync(path.dirname(want)) ? want : "";
-      render = { running: true, project: pr.id, kind, log: "", file: null, path: null, out, error: null, started: Date.now(), child: null, cancelled: false };
+      render = { running: true, project: pr.id, kind, log: "", notes: [], file: null, path: null, out, error: null, started: Date.now(), child: null, cancelled: false };
       // its own process group, so Cancel stops ffmpeg too
       // "captions" = Create captions (transcribe.py: listen with SenseVoice, translate with Qwen); the others export
       const args = kind === "captions" ? [path.join(APP, "transcribe.py"), pr.dir] : [path.join(APP, "render.py"), pr.dir, ...(kind === "overlay" ? ["--overlay"] : []), ...(out ? ["--out", out] : [])];
@@ -272,7 +272,7 @@ http.createServer(async (req, res) => {
       if (kind === "captions") { env.ANTHROPIC_API_KEY = claudeKey(); env.CAPTION_WORDS = claudeWords(); }
       const child = spawn(PYTHON, args, { cwd: APP, detached: true, env });
       render.child = child;
-      const onData = (d) => { render.log = (render.log + d).slice(-8000); };
+      const onData = (d) => { render.log = (render.log + d).slice(-8000); for (const m of String(d).matchAll(/^NOTE (.+)$/gm)) if (!render.notes.includes(m[1])) render.notes.push(m[1]); };
       child.stdout.on("data", onData); child.stderr.on("data", onData);
       child.on("error", (e) => { render.log += String(e); });
       child.on("close", (code) => {
@@ -297,7 +297,7 @@ http.createServer(async (req, res) => {
     if (p === "/api/export" && req.method === "GET") {
       const mine = render.project === pr.id;
       return json(res, 200, { running: render.running && mine, busy: render.running && !mine, kind: mine ? render.kind : null, file: mine ? render.file : null, folder: mine && render.path ? path.basename(path.dirname(render.path)) : null,
-                              error: mine ? render.error : null, seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0,
+                              error: mine ? render.error : null, notes: mine ? render.notes : [], seconds: render.started ? Math.round((Date.now() - render.started) / 1000) : 0,
                               progress: mine ? Number((render.log.match(/PROGRESS ([\d.]+)(?![\s\S]*PROGRESS)/) || [])[1] || 0) : 0 });
     }
     if (p === "/api/transcript" && req.method === "GET") { // what Create captions made; the editor puts it in place (⌘Z undoes)
