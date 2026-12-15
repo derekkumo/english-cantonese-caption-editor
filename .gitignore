@@ -3,3 +3,4 @@ app/.venv
 app/runtime
 *.tmp
 *.part
+__pycache__/
