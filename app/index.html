@@ -1358,7 +1358,7 @@ tl.addEventListener("pointerdown", (e) => {
     const edge = pieceEdge(p.x);
     if (edge) { // drag a piece's edge: trim it
       newStep(); selectClip(edge.pc);
-      TL.drag = { kind: "vtrim", ...edge, x0: p.x, ph0: video.currentTime, cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
+      TL.drag = { kind: "vtrim", ...edge, x0: p.x, ph0: video.currentTime, te0: toE(video.currentTime), cuts0: cuts.map((x) => [...x]), splits0: [...vsplits], v: edge.side === "end" ? edge.pc[1] : edge.pc[0], moved: false };
       return;
     }
     const t = xt(p.x); selectClip(pieceAt(t)); seekTo(t); TL.drag = { kind: "scrub" }; return;
@@ -1370,15 +1370,15 @@ tl.addEventListener("pointerdown", (e) => {
   if (hit.part === "body" && multi.size > 1 && multi.has(hit.cap)) { // drag one of several: they all move together
     newStep(); const g = [...multi];
     TL.drag = { kind: "group", cap: hit.cap, x0: p.x, items: g.map((c) => ({ c, s0: c.start, e0: c.end })),
-                min: -Math.min(...g.map((c) => toE(c.start))), max: edur() - Math.max(...g.map((c) => toE(c.end))), moved: false };
-    seekTo(xt(p.x)); return;
+                min: -Math.min(...g.map((c) => toE(c.start))), max: edur() - Math.max(...g.map((c) => toE(c.end))), moved: false, clickT: xt(p.x) };
+    return; // the playhead stays where it is while you drag (a click without a drag moves it, on letting go)
   }
   newStep(); select(hit.cap, false);
   const i = caps.indexOf(hit.cap);
   TL.drag = { kind: hit.part, cap: hit.cap, x0: p.x, s0: hit.cap.start, e0: hit.cap.end, ph0: video.currentTime,
               // neighbours limit the drag, but never pull an edge back past where it already is (captions may overlap a little)
-              min: Math.min(hit.cap.start, i > 0 ? caps[i - 1].end : 0), max: Math.max(hit.cap.end, i < caps.length - 1 ? caps[i + 1].start : dur()), moved: false };
-  if (hit.part === "body") seekTo(xt(p.x));
+              min: Math.min(hit.cap.start, i > 0 ? caps[i - 1].end : 0), max: Math.max(hit.cap.end, i < caps.length - 1 ? caps[i + 1].start : dur()), moved: false,
+              clickT: hit.part === "body" ? xt(p.x) : null }; // the playhead stays put while dragging; a plain click moves it there
 });
 tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
@@ -1397,11 +1397,11 @@ tl.addEventListener("pointermove", (e) => {
     if (snapOn && Math.abs(v - d.ph0) / TL.span * tlW() < 8) v = d.ph0; // sticks to where the playhead was
     if (d.side === "start" && trimLimit(d, v) >= d.pc[0]) { // trimming in: the edge follows the mouse and an empty space opens up
       cuts = d.cuts0.map((x) => [...x]); vsplits = [...d.splits0];   // (nothing is taken out until you let go)
-      d.v = trimLimit(d, v); selClip = d.pc; seekTo(d.v); tlChanged(); tl.style.cursor = "ew-resize"; return;
+      d.v = trimLimit(d, v); selClip = d.pc; holdPlayhead(d); tlChanged(); tl.style.cursor = "ew-resize"; return;
     }
     v = trimTo(d, v);
     selClip = pieces().find(([a, b]) => (d.side === "end" ? Math.abs(b - v) < 1e-3 : Math.abs(a - v) < 1e-3)) || null;
-    seekTo(d.side === "end" ? v - 1 / FPS : v); tl.style.cursor = "ew-resize"; return; // shows the frame at the new edge
+    holdPlayhead(d); tl.style.cursor = "ew-resize"; return;
   }
   const dt = ((p.x - d.x0) / tlW()) * TL.span; if (Math.abs(p.x - d.x0) > 2) d.moved = true; // in timeline time
   if (!d.moved) return;
@@ -1409,24 +1409,24 @@ tl.addEventListener("pointermove", (e) => {
   if (d.kind === "group") {
     const k = Math.min(d.max, Math.max(d.min, dt));
     d.items.forEach(({ c, s0, e0 }) => { c.start = q3(toS(toE(s0) + k)); c.end = q3(c.start + (e0 - s0)); });
-    seekTo(d.cap.start); tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
+    tl.style.cursor = "grabbing"; tlChanged(); saveSoon(); return;
   }
   const snap = (v) => snapTime(v, d.cap, d.ph0);
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = q3(Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))));
   if (d.kind === "end") cap.end = q3(Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))));
   if (d.kind === "body") { const len = d.e0 - d.s0; const s = Math.min(d.max - len, Math.max(d.min, move(d.s0))); cap.start = q3(s); cap.end = q3(s + len); }
-  if (d.kind === "start" || d.kind === "body") seekTo(cap.start); else seekTo(cap.end - 1 / FPS); // the end: its last frame
   tl.style.cursor = d.kind === "body" ? "grabbing" : "ew-resize";
   saveSoon();
 });
+// while trimming video the timeline closes up or opens out: keep the playhead on the same spot of the timeline
+function holdPlayhead(d) { const t = toS(Math.min(d.te0, edur() - 1 / FPS)); if (Math.abs(toE(video.currentTime) - d.te0) > 1e-4) seekTo(t); }
 tl.addEventListener("pointerup", (e) => {
   const d = TL.drag; TL.drag = null;
   if (d?.kind === "vtrim") {
     if (!d.moved) { seekTo(xt(tlPos(e).x)); return; }
     if (d.side === "start") { // let go: the trimmed part is taken out and the timeline closes up
-      trimTo(d, d.v); selClip = pieces().find(([a]) => Math.abs(a - d.v) < 1e-3) || null; seekTo(d.v);
-      const te = toE(d.v); if (te < TL.start || te > TL.start + TL.span) { TL.start = te - TL.span * 0.25; clampView(); }
+      trimTo(d, d.v); selClip = pieces().find(([a]) => Math.abs(a - d.v) < 1e-3) || null; holdPlayhead(d);
     }
     // captions that were only on the part just trimmed away go with it (like D on a piece)
     const gone = (c) => cuts.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01) && !d.cuts0.some(([a, b]) => c.start >= a - 0.01 && c.end <= b + 0.01);
@@ -1437,6 +1437,7 @@ tl.addEventListener("pointerup", (e) => {
     return;
   }
   if (d?.kind === "pan") { tl.style.cursor = "grab"; if (!d.moved) seekTo(xt(tlPos(e).x)); return; } // a click without a drag still moves the playhead
+  if (d && !d.moved && d.clickT != null) { seekTo(d.clickT); return; } // a click on a caption, no drag: the playhead goes there
   if (d?.kind === "group" && d.moved) { renumber(); makeThumbs(); syncSel(); flash(`Moved ${d.items.length} captions · ⌘Z puts them back`); return; }
   if (d?.moved) { const el = d.cap._el; if (el) { el.querySelector(".st").value = fmt(d.cap.start); el.querySelector(".en_t").value = fmt(d.cap.end); } makeThumbs(); flash(`#${d.cap.id}: ${fmt(d.cap.start)} → ${fmt(d.cap.end)} s`); }
 });
