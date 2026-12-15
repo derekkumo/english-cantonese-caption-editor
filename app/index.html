@@ -1380,6 +1380,11 @@ function drawTimeline() {
       c.strokeStyle = "#ffcc4d"; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
     } else { c.strokeStyle = "rgba(255,255,255,.25)"; c.beginPath(); c.moveTo(x, RULER_Y); c.lineTo(x, h); c.stroke(); }
   }
+  // snapped: a yellow line where the edge stuck (like CapCut / Premiere)
+  if (TL.drag && TL.snapAt != null) {
+    const sx = Math.round(tx(TL.snapAt)) + 0.5;
+    if (sx >= 0 && sx <= w) { c.strokeStyle = "#f5c542"; c.lineWidth = 1; c.beginPath(); c.moveTo(sx, RULER_Y); c.lineTo(sx, h); c.stroke(); }
+  }
   // playhead
   const px = Math.round(tx(t)) + 0.5;
   if (px >= 0 && px <= w) {
@@ -1387,15 +1392,16 @@ function drawTimeline() {
     c.fillStyle = "#ff5a5f"; c.beginPath(); c.moveTo(px - 6, RULER_Y); c.lineTo(px + 6, RULER_Y); c.lineTo(px, RULER_Y + 8); c.fill();
   }
 }
-// snapping (on unless turned off): the blade to the playhead, dragged edges to the playhead and other captions, scrubbing to caption edges
+// snapping (on unless turned off): the blade to the playhead; dragged caption and video edges, and moved captions, to the
+// playhead and to every caption and clip edge; scrubbing to those edges. A yellow line shows where it stuck.
 let snapOn = localStorage.getItem("caption-editor-snap") !== "0";
-function nearest(v, pts) { let best = v, bd = 8; for (const q of pts) { const dd = Math.abs(tx(q) - tx(v)); if (dd < bd) { bd = dd; best = q; } } return best; }
+function nearest(v, pts) { let best = v, bd = 8; for (const q of pts) { const dd = Math.abs(tx(q) - tx(v)); if (dd < bd) { bd = dd; best = q; } } if (best !== v) TL.snapAt = best; return best; }
 const snapPlayhead = (v) => (snapOn ? nearest(v, [video.currentTime]) : v);
 const snapEdges = (v) => (snapOn ? nearest(v, [...caps.flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
 const snapTime = (v, skip, ph = video.currentTime) => (snapOn ? nearest(v, [ph, ...caps.filter((c) => c !== skip).flatMap((c) => [c.start, c.end]), ...pieces().flat()]) : v);
 function setSnap(on) {
   snapOn = on; localStorage.setItem("caption-editor-snap", on ? "1" : "0");
-  $("#snapBtn").classList.toggle("on", on); $("#snapTip").textContent = `Edges stick to the playhead and to each other: ${on ? "on" : "off"}`;
+  $("#snapBtn").classList.toggle("on", on); $("#snapTip").textContent = `Edges stick to the playhead and to every caption and clip edge: ${on ? "on" : "off"}`;
 }
 setSnap(snapOn); $("#snapBtn").onclick = () => setSnap(!snapOn);
 function hitBlock(x, y) {
@@ -1490,7 +1496,7 @@ tl.addEventListener("pointerdown", (e) => {
 });
 tl.addEventListener("pointermove", (e) => {
   const p = tlPos(e); TL.hover = xt(p.x);
-  const d = TL.drag;
+  const d = TL.drag; TL.snapAt = null;
   if (!d) {
     const vid = onVideoRow(p.y), hit = vid ? null : hitBlock(p.x, p.y), vEdge = vid && tool === "select" && pieceEdge(p.x);
     tl.style.cursor = tool === "hand" ? "grab" : tool === "blade" ? CUR_BLADE : (hit && hit.part !== "body") || vEdge ? "ew-resize" : vid ? "pointer" : CUR_SELECT;
@@ -1502,7 +1508,11 @@ tl.addEventListener("pointermove", (e) => {
     if (Math.abs(p.x - d.x0) > 2) d.moved = true; if (!d.moved) return;
     const dt = ((p.x - d.x0) / tlW()) * TL.span, edge = d.side === "end" ? d.pc[1] : d.pc[0];
     let v = edge + dt;
-    if (snapOn && Math.abs(v - d.ph0) / TL.span * tlW() < 8) v = d.ph0; // sticks to where the playhead was
+    if (snapOn) { // sticks to where the playhead was, and to where captions start and end
+      let bd = 8, best = null;
+      for (const q of [fr(d.ph0), ...caps.flatMap((c) => [c.start, c.end])]) { const dd = Math.abs(q - v) / TL.span * tlW(); if (dd < bd) { bd = dd; best = q; } }
+      if (best != null) { v = best; TL.snapAt = best; }
+    }
     if (d.side === "start" && trimLimit(d, v) >= d.pc[0]) { // trimming in: the edge follows the mouse and an empty space opens up
       cuts = d.cuts0.map((x) => [...x]); vsplits = [...d.splits0];   // (nothing is taken out until you let go)
       d.v = trimLimit(d, v); selClip = d.pc; holdPlayhead(d); tlChanged(); tl.style.cursor = "ew-resize"; return;
@@ -1523,14 +1533,19 @@ tl.addEventListener("pointermove", (e) => {
   const cap = d.cap, MIN = 0.2;
   if (d.kind === "start") cap.start = q3(Math.min(cap.end - MIN, Math.max(d.min, snap(move(d.s0)))));
   if (d.kind === "end") cap.end = q3(Math.max(cap.start + MIN, Math.min(d.max, snap(move(d.e0)))));
-  if (d.kind === "body") { const len = d.e0 - d.s0; const s = Math.min(d.max - len, Math.max(d.min, move(d.s0))); cap.start = q3(s); cap.end = q3(s + len); }
+  if (d.kind === "body") {
+    const len = d.e0 - d.s0; let s = move(d.s0);
+    const a = snap(s) - s, sa = TL.snapAt; TL.snapAt = null; const b = snap(s + len) - (s + len), sb = TL.snapAt;
+    if (a && (!b || Math.abs(a) <= Math.abs(b))) { s += a; TL.snapAt = sa; } else if (b) { s += b; TL.snapAt = sb; } else TL.snapAt = null;
+    s = Math.min(d.max - len, Math.max(d.min, s)); cap.start = q3(s); cap.end = q3(s + len);
+  }
   tl.style.cursor = d.kind === "body" ? "grabbing" : "ew-resize";
   saveSoon();
 });
 // while trimming video the timeline closes up or opens out: keep the playhead on the same spot of the timeline
 function holdPlayhead(d) { const t = toS(Math.min(d.te0, edur() - 1 / FPS)); if (Math.abs(toE(video.currentTime) - d.te0) > 1e-4) seekTo(t); }
 tl.addEventListener("pointerup", (e) => {
-  const d = TL.drag; TL.drag = null;
+  const d = TL.drag; TL.drag = null; TL.snapAt = null; tlChanged();
   if (d?.kind === "vtrim") {
     if (!d.moved) return; // a click on an edge only selects the clip
     if (d.side === "start") { // let go: the trimmed part is taken out and the timeline closes up
@@ -1620,7 +1635,7 @@ $("#playBtn").onclick = togglePlay;
 const PLAY_SVG = `<svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z"/></svg>`, PAUSE_SVG = `<svg viewBox="0 0 20 20"><path d="M5 3.5h3.5v13H5zM11.5 3.5H15v13h-3.5z"/></svg>`;
 $("#playBtn").innerHTML = PLAY_SVG;
 video.addEventListener("play", () => { $("#playBtn").innerHTML = PAUSE_SVG; TL.follow = true; }); // play shows the playhead and follows it
-video.addEventListener("pause", () => { $("#playBtn").innerHTML = PLAY_SVG; if (video.playbackRate !== speed) { video.playbackRate = speed; showSpeed(speed); } });
+video.addEventListener("pause", () => { if (!video.ended && !video.seeking) seekTo(Math.floor(video.currentTime * FPS + 1e-6) / FPS); $("#playBtn").innerHTML = PLAY_SVG; if (video.playbackRate !== speed) { video.playbackRate = speed; showSpeed(speed); } });
 $("#prevCap").onclick = () => jumpCaption(-1); $("#nextCap").onclick = () => jumpCaption(1);
 const clock = (t) => { const n = Math.round(FPS), f = Math.round(t * FPS), s = Math.floor(f / n), m = Math.floor(s / 60); return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(f % n).padStart(2, "0")}`; }; // mm:ss:ff, like CapCut
 let lastCap = null, lastT = -1, lastTL = "", lastClock = "";
