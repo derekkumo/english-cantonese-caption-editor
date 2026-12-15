@@ -278,7 +278,10 @@
   #tlbar .lb { position:relative; flex:none; height:26px; display:inline-flex; align-items:center; gap:5px; padding:0 8px 0 6px; background:none; border:1px solid transparent; border-radius:6px; color:#a9acb3; font:500 12px -apple-system, sans-serif; white-space:nowrap; }
   #tlbar .lb:hover { background:#24262b; color:var(--text); }
   #tlbar .lb > svg { width:16px; height:16px; stroke:currentColor; fill:none; }
-  #tlbar .lb.on { background:#3a3220; border-color:#8a7330; color:#ffe39a; }
+  #tlbar .lb.on { background:#2a2c31; border-color:#44474e; color:#e6e6e9; }
+  #tlbar .lb.on > svg { color:#f5c542; }
+  #tlbar #snapBtn:not(.on) { color:#7d8088; }
+  #tlbar #snapBtn:not(.on):hover { color:var(--text); }
   #tlbar .lb:hover .tip { display:flex; }
   #tlbar .lb .tip { display:none; }
   #tlbar.compact .lb .lt { display:none; }
