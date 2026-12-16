@@ -11,6 +11,9 @@
   button { background:#2a2c31; color:var(--text); border:1px solid #393c43; border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
   button:hover { background:#33363d; }
   button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+  button.primary { transition:background .12s, box-shadow .12s; }
+  button.primary:hover:not(:disabled) { background:#ffe08f; border-color:#ffe08f; box-shadow:0 0 0 3px rgba(255,204,77,.22); }
+  button.primary:active:not(:disabled) { background:#eab63a; border-color:#eab63a; box-shadow:none; }
   button.primary:disabled { opacity:.6; cursor:default; }
   ::placeholder { color:#8e9097; opacity:1; }
   button.small { padding:2px 8px; font-size:12px; }
@@ -1961,7 +1964,7 @@ $("#openBtn").onclick = async (e) => {
     + list.map((p) => `<div class="mi${p.id === PID ? " cur" : ""}" data-id="${esc(p.id)}" title="${p.id === PID ? "Open now" : "Open this video"}"><span class="nm">${p.id === PID ? "✓ " : ""}${esc(p.name)}</span>`
       + `<span class="x bin" data-rm="${esc(p.id)}" data-name="${esc(p.name)}" title="Remove this video (its folder goes to the Trash)">${BIN}</span>` + `</div>`).join("") + (list.length ? "</div>" : ""),
     (it) => {
-      if ("new" in it.dataset) $("#fileIn").click();
+      if ("new" in it.dataset) pickVideo();
       else if ("close" in it.dataset) closeVideo();
       else if (it.dataset.id !== PID) location.href = it.dataset.id ? `/?p=${encodeURIComponent(it.dataset.id)}` : "/";
     });
@@ -2001,7 +2004,15 @@ function confirmRemove(id, name) {
   });
 }
 document.addEventListener("mousedown", (e) => { if (menu && !menu.contains(e.target) && !e.target.closest("#openBtn, #exportBtn")) closeMenu(); });
-$("#welcomeOpen").onclick = () => $("#fileIn").click();
+// the file window starts in Downloads where the browser allows it (Chrome, Edge); Safari picks the folder itself
+async function pickVideo() {
+  if (!window.showOpenFilePicker) return $("#fileIn").click();
+  let h;
+  try { [h] = await showOpenFilePicker({ startIn: "downloads", types: [{ description: "Videos", accept: { "video/mp4": [".mp4", ".m4v"], "video/quicktime": [".mov"] } }] }); }
+  catch (e) { if (e.name !== "AbortError") $("#fileIn").click(); return; } // AbortError: Cancel was pressed
+  try { openFile(await h.getFile()); } catch { flash("Couldn't open that video"); }
+}
+$("#welcomeOpen").onclick = pickVideo;
 $("#fileIn").onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ""; };
 let dragDepth = 0;
 const hasFile = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
