@@ -50,11 +50,11 @@
   #drop .bar { width:280px; height:6px; background:#2a2c31; border-radius:3px; margin:16px auto 0; overflow:hidden; display:none; }
   #drop .bar i { display:block; height:100%; width:0; background:var(--accent); }
   /* nothing open yet / no captions yet */
-  #welcome { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:24px; border:2px dashed #3a3c42; border-radius:6px; color:var(--dim); }
+  #welcome { position:absolute; inset:14px; z-index:2; display:none; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:24px; border:2px dashed #3a3c42; border-radius:6px; color:var(--dim); }
   #welcome b { color:var(--text); font-size:17px; }
   body.empty #welcome { display:flex; }
   /* before any video is open: only the way in is shown, no half-empty controls */
-  body.empty .boardHead, body.empty #transport, body.empty #tlbar, body.empty #tlWrap, body.empty #selbar, body.empty #center > .toolbar { visibility:hidden; }
+  body.empty .boardHead, body.empty #transport, body.empty #tlbar, body.empty #tlWrap, body.empty #selbar, body.empty #center > .toolbar, body.empty #stageBox { visibility:hidden; }
   body.empty #menu > * { display:none; }
   body.empty #menu::before { content:"The caption style settings appear here once a video is open."; display:block; padding:24px 18px; color:var(--dim); font-size:13px; line-height:1.5; }
   .emptyBoard { color:var(--dim); text-align:center; padding:28px 16px; line-height:1.6; font-size:14.5px; }
@@ -71,9 +71,20 @@
   .menu .mi .txt { display:flex; flex-direction:column; min-width:0; flex:1; }
   .menu .mi .txt small { color:var(--dim); font-size:12.5px; font-weight:400; white-space:normal; margin-top:1px; }
   .menu .mi .nm { overflow:hidden; text-overflow:ellipsis; }
-  .menu .mi .x { margin-left:auto; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:15px; opacity:0; flex:none; }
-  .menu .mi:hover .x { opacity:1; }
-  .menu .mi .x:hover { background:rgba(255,90,95,.18); color:var(--red); }
+  .menu .mi .x { margin-left:auto; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--dim); flex:none; }
+  .menu .mi .x { width:26px; height:26px; border-radius:6px; margin-top:-3px; margin-bottom:-3px; }
+  .x.bin svg { width:16px; height:16px; }
+  .menu .mi .x:hover, #recent .x:hover { background:rgba(255,90,95,.18); color:var(--red); }
+  .menu .vids { max-height:min(340px, 50vh); overflow-y:auto; }
+  /* nothing open: the videos opened before, under the way to open a new one */
+  #recent { width:100%; max-width:320px; margin-top:10px; text-align:left; display:flex; flex-direction:column; min-height:0; }
+  #recent:empty { display:none; }
+  #recent .lbl { font-size:12px; padding:0 10px 4px; }
+  #recent .rows { overflow-y:auto; min-height:0; }
+  #recent .row { display:flex; align-items:center; gap:4px; border-radius:6px; }
+  #recent .row:hover { background:#2c2e34; }
+  #recent .go { flex:1; min-width:0; background:none; border:none; color:var(--text); font-size:14px; text-align:left; padding:9px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  #recent .x { width:26px; height:26px; margin-right:6px; padding:0; border:none; background:none; border-radius:6px; display:flex; align-items:center; justify-content:center; color:var(--dim); flex:none; cursor:pointer; }
   .menu .mi .ic { width:32px; height:32px; border-radius:7px; background:#2a2c31; display:flex; align-items:center; justify-content:center; flex:none; }
   .menu .mi .ic svg { width:17px; height:17px; }
   .menu.right { min-width:300px; }
@@ -178,7 +189,7 @@
   .card:not(.active) .tags:not(:has(.ovr)) { display:none; }
 
   /* centre column */
-  #center { display:flex; flex-direction:column; align-items:center; padding:10px 14px; gap:8px; min-width:0; overflow:hidden; }
+  #center { position:relative; display:flex; flex-direction:column; align-items:center; padding:10px 14px; gap:8px; min-width:0; overflow:hidden; }
   .toolbar { display:flex; align-items:center; gap:12px; width:100%; max-width:1100px; justify-content:center; flex-wrap:wrap; }
   .toolbar .lbl { color:var(--dim); font-size:12px; }
   .chk { display:flex; align-items:center; gap:5px; color:var(--dim); font-size:12px; cursor:pointer; user-select:none; }
@@ -425,13 +436,13 @@
   <div class="toolbar">
     <label class="chk"><input type="checkbox" id="safeChk"> Safe zone</label>
   </div>
+  <div id="welcome"><b>Open a video to start</b><span>Drag a video here, or</span><button class="primary" id="welcomeOpen">Open a new video</button><div id="recent"></div></div>
   <div id="stageBox">
     <div id="stage">
       <video id="video" preload="auto" playsinline></video>
       <img id="safe" src="/safe-zone.png" alt="">
       <canvas id="overlay" width="1080" height="1920"></canvas>
       <div id="ownBadge"></div>
-      <div id="welcome"><b>Open a video to start</b><span>Drag a video here, or</span><button class="primary" id="welcomeOpen">Open a video</button></div>
       <div id="fsHint">Move the mouse for controls · Space play / pause · Esc to leave</div>
       <div id="fsBar">
         <div id="fsSeek" title="Click or drag to move through the video"><div id="fsTrack"><i id="fsFill"></i><b id="fsKnob"></b></div></div>
@@ -1926,6 +1937,8 @@ let menu = null;
 const closeMenu = () => { menu?.remove(); menu = null; };
 const FILM = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6.5 6v4l3.5-2z" fill="currentColor"/></svg>`;
 const LAYERS = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2 14.5 5.5 8 9 1.5 5.5Z"/><path d="m1.5 8.5 6.5 3.5 6.5-3.5" stroke-dasharray="2 1.6"/></svg>`;
+const BIN = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h13M8 5.5V3.8h4v1.7M5.2 5.5l.8 11h8l.8-11M8.4 8.5v5M11.6 8.5v5"/></svg>`;
+const CLOSE = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
 const UPLOAD = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>`;
 // one small menu at a time, under its button (alignRight: under the right edge)
 function openMenu(btn, alignRight, html, onPick) {
@@ -1943,14 +1956,32 @@ $("#openBtn").onclick = async (e) => {
   const list = await (await fetch("/api/projects")).json();
   openMenu($("#openBtn"), false,
     `<div class="mi new" data-new><span class="ic">${UPLOAD}</span><span class="txt"><b>Open a new video</b><small>From your computer, or drag one onto the page</small></span></div>`
-    + (list.length ? `<div class="sep"></div><div class="lbl">Recent videos</div>` : "")
+    + (document.body.classList.contains("empty") ? "" : `<div class="mi new" data-close><span class="ic">${CLOSE}</span><span class="txt"><b>Close this video</b><small>Clears the screen. Your work stays saved.</small></span></div>`)
+    + (list.length ? `<div class="sep"></div><div class="lbl">Recent videos</div><div class="vids">` : "")
     + list.map((p) => `<div class="mi${p.id === PID ? " cur" : ""}" data-id="${esc(p.id)}" title="${p.id === PID ? "Open now" : "Open this video"}"><span class="nm">${p.id === PID ? "✓ " : ""}${esc(p.name)}</span>`
-      + `<span class="x" data-rm="${esc(p.id)}" data-name="${esc(p.name)}" title="Remove this video (its folder goes to the Trash)">×</span>` + `</div>`).join(""),
+      + `<span class="x bin" data-rm="${esc(p.id)}" data-name="${esc(p.name)}" title="Remove this video (its folder goes to the Trash)">${BIN}</span>` + `</div>`).join("") + (list.length ? "</div>" : ""),
     (it) => {
       if ("new" in it.dataset) $("#fileIn").click();
+      else if ("close" in it.dataset) closeVideo();
       else if (it.dataset.id !== PID) location.href = it.dataset.id ? `/?p=${encodeURIComponent(it.dataset.id)}` : "/";
     });
   menu.querySelectorAll(".x").forEach((x) => x.addEventListener("click", (ev) => { ev.stopPropagation(); closeMenu(); confirmRemove(x.dataset.rm, x.dataset.name); }));
+};
+// closing: everything is saved first, then the screen is empty until a video is picked (also the next time the app opens)
+const CLOSED = "/closed"; // kept in place of the last video's name; a "/" can't be in a real one
+async function closeVideo() {
+  video.pause(); newStep(); await saveNow();
+  if (saveFailed) return flash("Not closed: your last changes aren't saved yet");
+  saveView(); showClosed();
+}
+function showClosed() { localStorage.setItem("caption-editor-last", CLOSED); location.href = "/"; }
+function showRecent(list) {
+  $("#recent").innerHTML = list.length ? `<div class="lbl">Recent videos</div><div class="rows">` + list.map((p) => `<div class="row"><button class="go" data-id="${esc(p.id)}" title="Open this video">${esc(p.name)}</button>`
+    + `<button class="x bin" data-rm="${esc(p.id)}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}" title="Remove this video (its folder goes to the Trash)">${BIN}</button></div>`).join("") + `</div>` : "";
+}
+$("#recent").onclick = (e) => {
+  const x = e.target.closest(".x"), go = e.target.closest(".go");
+  if (x) confirmRemove(x.dataset.rm, x.dataset.name); else if (go) location.href = `/?p=${encodeURIComponent(go.dataset.id)}`;
 };
 // removing a recent video asks first; its folder goes to the Trash
 let cfAction = null;
@@ -1964,7 +1995,9 @@ function confirmRemove(id, name) {
     const r = await fetch(`/api/project?p=${encodeURIComponent(id)}`, { method: "DELETE" });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return flash(j.error || "Couldn't remove it");
-    if (id === PID) location.href = "/"; else flash(`Removed “${name}”`);
+    if (id === PID) return showClosed();
+    flash(`Removed “${name}”`);
+    if (document.body.classList.contains("empty")) showRecent(await (await fetch("/api/projects")).json());
   });
 }
 document.addEventListener("mousedown", (e) => { if (menu && !menu.contains(e.target) && !e.target.closest("#openBtn, #exportBtn")) closeMenu(); });
@@ -2049,11 +2082,12 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveV
     const list = await (await fetch("/api/projects")).json();
     const last = localStorage.getItem("caption-editor-last"); // the video you were last working on, else the newest
     const recent = (!PID && list.find((x) => x.id === last)) || list[0];
-    if (recent && recent.id !== PID) { location.replace(`/?p=${encodeURIComponent(recent.id)}`); return; }
+    const closed = !PID && last === CLOSED; // it was closed on purpose: stay on the empty screen
+    if (recent && recent.id !== PID && !closed) { location.replace(`/?p=${encodeURIComponent(recent.id)}`); return; }
     if (PID) { location.replace("/"); return; }
     document.body.classList.add("empty"); $("#exportBtn").disabled = true;
-    $("#cards").innerHTML = `<div class="emptyBoard"><b>No video open</b>Click <i>Open video</i> at the top, or drag a video onto the page.</div>`;
-    $("#boardCount").innerHTML = ""; return;
+    $("#cards").innerHTML = `<div class="emptyBoard"><b>No video open</b>Open one in the middle, or drag a video onto the page.</div>`;
+    $("#boardCount").innerHTML = ""; showRecent(list); return;
   }
   const pj = await proj.json(), pname = pj.name;
   showName(pname); saveDir = pj.dir || "";

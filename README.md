@@ -20,6 +20,7 @@ To **update**, paste the same line again. Your videos, captions and saved look a
 ## Using it
 
 - **Open video** (top left), or drag a video onto the page.
+  **Close this video** in the same menu clears the screen; your work stays saved under Recent videos.
 - Click **✨ Create captions**. The first time, it asks for a Claude API key (see below).
   It listens to the video and writes the captions for you, in about a minute:
   English speech gets an English caption; Cantonese speech gets English on top and Cantonese below.
@@ -61,7 +62,7 @@ To **update**, paste the same line again. Your videos, captions and saved look a
   app/        the editor itself (don't edit)
 ```
 
-Removing a video in the editor (the × in **Open video**) moves its folder to the Trash.
+Removing a video in the editor (the bin next to its name in **Open video**) moves its folder to the Trash.
 
 ## Uninstall
 
