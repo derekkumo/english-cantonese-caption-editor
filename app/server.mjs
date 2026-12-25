@@ -5,6 +5,7 @@
 //   Videos/<video name>/raw/<the video>        a copy of the video they opened
 //   Videos/<video name>/done/                  exports: <name> (captioned).mp4, <name> (captions only).mov
 //   Videos/<video name>/.editor/               captions.json, style.json, meta.json (the editor's own files)
+//   Videos/<video name>/.editor/preview.mp4    a light copy only the page plays (see previewOf); exports always use the video in raw/
 //   .settings/default-style.json               the look saved with "Save as default"
 // Export runs app/render.py; "Show in Finder" opens the done folder on the new file.
 import http from "node:http";
@@ -97,6 +98,49 @@ async function mediaInfo(pr) {
   } catch { peaks = []; }
   const m = { stamp, fps: +fps.toFixed(4), rate: RATE, peaks }; save(file, m); return m;
 }
+// ---------- the preview copy ----------
+// Many exported videos hold a full picture only every 5-10 seconds. Jumping to a caption then makes the browser work through
+// all the frames since the last one before it can play: the picture freezes and there's no sound. For those videos the page
+// plays a light copy with a full picture every half second instead. Same frames at the same times; exports never use it.
+const MAX_GAP = 1.5; // seconds between full pictures that still jump quickly
+const previews = new Map(); // project folder → { stamp, state: "making" | "ready" | "none", progress, child }
+const previewFile = (pr) => path.join(pr.dir, ".editor/preview.mp4");
+function previewOf(pr) {
+  const st = fs.statSync(pr.video), stamp = `${st.size}-${st.mtimeMs}`, have = previews.get(pr.dir);
+  if (have?.stamp === stamp) return have;
+  have?.child?.kill("SIGKILL");
+  const job = { stamp, state: "making", progress: 0, child: null, stopped: false }; previews.set(pr.dir, job);
+  makePreview(pr, job).catch((e) => { job.state = "none"; if (!job.stopped) console.error("preview:", e.message); }); // no copy: the page keeps playing the video itself
+  return job;
+}
+async function makePreview(pr, job) {
+  const out = previewFile(pr), info = path.join(pr.dir, ".editor/preview.json"), part = path.join(pr.dir, ".editor/preview.part.mp4");
+  try { const m = readJSON(info); if (m.stamp === job.stamp && (!m.needed || fs.existsSync(out))) { job.state = m.needed ? "ready" : "none"; return; } } catch {}
+  const probe = async (...a) => String(await run("ffprobe", ["-v", "error", "-select_streams", "v:0", ...a, pr.video]));
+  let last = 0, end = 0, gap = 0;
+  for (const l of (await probe("-read_intervals", "%+60", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0")).split("\n")) {
+    const [t, flags] = l.split(","); if (!Number.isFinite(parseFloat(t))) continue;
+    end = Math.max(end, +t); if (flags?.includes("K")) { gap = Math.max(gap, +t - last); last = +t; }
+  }
+  gap = Math.max(gap, end - last);
+  if (job.stopped) throw new Error("stopped");
+  if (gap <= MAX_GAP) { save(info, { stamp: job.stamp, needed: false }); job.state = "none"; return; }
+  const [length, { fps }] = [parseFloat(await probe("-show_entries", "format=duration", "-of", "csv=p=0")) || 0, await mediaInfo(pr)];
+  if (job.stopped) throw new Error("stopped");
+  await new Promise((ok, fail) => {
+    const ch = job.child = spawn("ffmpeg", ["-v", "error", "-y", "-nostats", "-progress", "pipe:1", "-i", pr.video, "-map", "0:v:0", "-map", "0:a:0?",
+      "-vf", "scale=w='if(gt(iw,ih),-2,trunc(min(1080,iw)/2)*2)':h='if(gt(iw,ih),trunc(min(1080,ih)/2)*2,-2)',format=yuv420p", "-fps_mode", "passthrough",
+      "-c:v", "h264_videotoolbox", "-b:v", "10M", "-g", String(Math.max(1, Math.round(fps / 2))), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", part]);
+    let err = "";
+    ch.stdout.on("data", (d) => { const m = [...String(d).matchAll(/out_time_us=(\d+)/g)].at(-1); if (m && length) job.progress = Math.min(1, m[1] / 1e6 / length); });
+    ch.stderr.on("data", (d) => { err = (err + d).slice(-2000); });
+    ch.on("error", fail); ch.on("close", (code) => (code === 0 && !job.stopped ? ok() : fail(new Error(err || "stopped"))));
+  }).catch((e) => { fs.rmSync(part, { force: true }); throw e; });
+  fs.renameSync(part, out); save(info, { stamp: job.stamp, needed: true }); job.child = null; job.state = "ready";
+}
+// before a video's folder is renamed or removed: its unfinished copy is dropped (it starts again when the video is next opened)
+function stopPreview(pr) { const j = previews.get(pr.dir); if (j) { j.stopped = true; j.child?.kill("SIGKILL"); previews.delete(pr.dir); } }
+
 function listProjects() {
   return fs.readdirSync(VIDEOS).map(project).filter((p) => p?.video)
     .map(({ id, name, created }) => ({ id, name, created })).sort((a, b) => (b.created || 0) - (a.created || 0));
@@ -131,6 +175,8 @@ const body = (req) => new Promise((ok, bad) => {
   const c = []; req.on("data", (d) => c.push(d)); req.on("error", bad);
   req.on("end", () => { try { ok(JSON.parse(Buffer.concat(c).toString())); } catch (e) { bad(e); } });
 });
+// the browser drops a request each time the video jumps: close the file then, or every jump leaves one open
+function send(res, stream) { res.on("close", () => stream.destroy()); stream.on("error", () => res.destroy()); stream.pipe(res); }
 function serveFile(req, res, file, type) {
   let stat; try { stat = fs.statSync(file); } catch { res.writeHead(404); return res.end("not found"); }
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
@@ -139,10 +185,10 @@ function serveFile(req, res, file, type) {
     const end = m[1] && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
     if (start > end || start >= stat.size) { res.writeHead(416, { "content-range": `bytes */${stat.size}` }); return res.end(); }
     res.writeHead(206, { "content-type": type, "content-length": end - start + 1, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${stat.size}` });
-    return fs.createReadStream(file, { start, end }).pipe(res);
+    return send(res, fs.createReadStream(file, { start, end }));
   }
   res.writeHead(200, { "content-type": type, "content-length": stat.size, "accept-ranges": "bytes", ...(type.startsWith("text/html") ? { "cache-control": "no-store" } : {}) });
-  fs.createReadStream(file).pipe(res);
+  send(res, fs.createReadStream(file));
 }
 const STATIC = { "/": ["index.html", "text/html; charset=utf-8"], "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/safe-zone.png": ["safe-zone.png", "image/png"], "/fonts.json": ["fonts.json", "application/json"], "/presets.json": ["presets.json", "application/json"] };
@@ -199,6 +245,8 @@ http.createServer(async (req, res) => {
       return json(res, 200, { id: pr.id, name: pr.name, dir: pr.dir, saved: saved || null });
     }
     if (p === "/video") return serveFile(req, res, pr.video, TYPES[path.extname(pr.video).toLowerCase()] || "video/mp4");
+    if (p === "/preview") return serveFile(req, res, previewFile(pr), "video/mp4");
+    if (p === "/api/preview" && req.method === "GET") { const { state, progress, stamp } = previewOf(pr); return json(res, 200, { state, progress, stamp }); }
     if (p === "/api/captions" && req.method === "GET") return json(res, 200, readJSON(pr.caps));
     if (p === "/api/style" && req.method === "GET") return json(res, 200, readJSON(pr.style));
     if (p === "/api/captions" && req.method === "PUT") {
@@ -229,7 +277,7 @@ http.createServer(async (req, res) => {
       if (want !== pr.id) {
         const to = path.join(VIDEOS, want);
         if (want.toLowerCase() !== pr.id.toLowerCase() && fs.existsSync(to)) return json(res, 409, { error: `There's already a video called "${want}"` });
-        fs.renameSync(pr.dir, to);
+        stopPreview(pr); fs.renameSync(pr.dir, to);
         if (render.project === pr.id) render.project = want;
       }
       const mf = path.join(VIDEOS, want, ".editor/meta.json"); save(mf, { ...readJSON(mf), name: want });
@@ -313,7 +361,7 @@ http.createServer(async (req, res) => {
     if (p === "/api/project" && req.method === "DELETE") {
       if (render.running && render.project === pr.id) return json(res, 409, { error: "It's exporting right now" });
       const trash = path.join(os.homedir(), ".Trash", `${pr.id} (Caption Editor ${Date.now().toString(36)})`);
-      fs.renameSync(pr.dir, trash);
+      stopPreview(pr); fs.renameSync(pr.dir, trash);
       return json(res, 200, { ok: true });
     }
 
